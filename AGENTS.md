@@ -143,3 +143,12 @@ Before changing provider/model discovery or inference candidate population, read
 - Treat `sourceId` as a diagnostic source identity, never as a provider ID. Preserve explicit provider/model identity and descriptor provenance.
 - Runtime owns timeouts, retries, source health, trust/freshness policy, atomic catalog publication and last-known-good retention.
 - Keep descriptor source implementations free of runtime-specific dependencies in this module; provider API, operator configuration and verified registry adapters may implement the SPI independently.
+
+
+## Inference planner candidate population lifecycle
+
+- Use `DefaultInferencePlanner.replaceCandidates(...)` when replacing a complete discovered/catalog-derived population; do not emulate refresh with a sequence of registrations that can leave stale entries or expose a partial set.
+- Candidate replacement is atomic with respect to planning: a plan observes one complete prior or next population.
+- Reject duplicate candidate IDs in a replacement batch and leave the previous population intact on validation failure.
+- Keep `registerCandidate` for intentional incremental/legacy registration; catalog refresh integrations should replace the full population.
+- Keep the duplicate planner implementations in `andalus-harness` and `andalus-inference-api` behaviorally identical and test both.
