@@ -1170,7 +1170,7 @@ The Runtime repository adds `andalus-builtin-tools` as a **test-scoped** depende
 - CDI discovers `workspace.list`, `workspace.read`, and `workspace.search`.
 - `AgentExecutionService` invokes the application-owned `WorkspaceResolver` with the authenticated tenant, principal, and agent identity.
 - A matching identity receives the canonical workspace root; a mismatched tenant receives no workspace mapping.
-- `DefaultAgentToolExecutor` dispatches the read through the governed `Tool` path and passes tenant, user, agent, roles, permissions, execution ID, and correlation ID to the policy evaluator.
+- `DefaultAgentToolExecutor` dispatches read, list, and search through the governed `Tool` path and passes tenant, user, agent, roles, permissions, execution ID, and correlation ID to the policy evaluator.
 - The successful tool call is recorded in the execution event ledger.
 - A missing workspace mapping produces a `DENIED` tool result; it does not expose files from another tenant's workspace.
 - A pre-cancelled invocation is rejected before policy evaluation or tool execution.
@@ -1189,6 +1189,7 @@ The integration path exposed an audit classification defect: `DefaultAgentToolEx
 - `c07496a` — Quarkus CDI end-to-end integration tests.
 - `5b0cb0f` — distinguish denied tool results from successful execution in audit events and cache only successful results.
 - `14fabfc`, `8b035d8` — assert denial audit outcome and cancellation short-circuit.
+- `918be6b` — execute all three workspace tools through the governed executor.
 
 ### Verification status
 
