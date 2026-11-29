@@ -24,10 +24,10 @@ class ModelCatalogSnapshotTest {
 
         assertEquals(7, snapshot.generation());
         assertEquals(CAPTURED_AT, snapshot.capturedAt());
-        assertEquals(List.of(providerA, other, providerB), snapshot.models());
+        assertEquals(List.of(other, providerA, providerB), snapshot.models());
         assertEquals(Optional.of(providerA), snapshot.find("provider-a", "shared-model"));
         assertEquals(List.of(providerA, providerB), snapshot.findAll("shared-model"));
-        assertEquals(List.of(providerA, other), snapshot.modelsForProvider("provider-a"));
+        assertEquals(List.of(other, providerA), snapshot.modelsForProvider("provider-a"));
     }
 
     @Test
