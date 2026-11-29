@@ -2,7 +2,7 @@ package tech.kayys.andalus.plugin;
 
 import tech.kayys.andalus.spi.capability.Capability;
 import tech.kayys.andalus.spi.capability.CapabilityProviderRegistration;
-import tech.kayys.andalus.spi.capability.CapabilityRegistry;
+import tech.kayys.andalus.spi.capability.MutableCapabilityRegistry;
 import tech.kayys.andalus.spi.capability.CapabilityType;
 
 import java.util.Comparator;
@@ -12,26 +12,27 @@ import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 
-public final class DefaultCapabilityRegistry implements CapabilityRegistry {
+public final class DefaultCapabilityRegistry implements MutableCapabilityRegistry {
 
     private final ConcurrentMap<String, ConcurrentMap<String, CapabilityProviderRegistration>> capabilities =
             new ConcurrentHashMap<>();
 
-    public void register(
-            String capabilityId,
-            String providerId,
-            Capability capability) {
-
+    @Override
+    public void register(String capabilityId, String providerId, Capability capability) {
         Objects.requireNonNull(capabilityId, "capabilityId cannot be null");
         Objects.requireNonNull(providerId, "providerId cannot be null");
         Objects.requireNonNull(capability, "capability cannot be null");
+        if (capabilityId.isBlank() || providerId.isBlank()) {
+            throw new IllegalArgumentException("capabilityId and providerId cannot be blank");
+        }
+        if (!capabilityId.equals(capability.id())) {
+            throw new IllegalArgumentException("capabilityId must match capability.id()");
+        }
 
         ConcurrentMap<String, CapabilityProviderRegistration> providers =
                 capabilities.computeIfAbsent(capabilityId, ignored -> new ConcurrentHashMap<>());
-
         CapabilityProviderRegistration registration =
                 new CapabilityProviderRegistration(capabilityId, providerId, capability);
-
         CapabilityProviderRegistration previous = providers.putIfAbsent(providerId, registration);
         if (previous != null) {
             throw new IllegalStateException(
@@ -39,27 +40,26 @@ public final class DefaultCapabilityRegistry implements CapabilityRegistry {
         }
     }
 
+    @Override
     public void unregister(String capabilityId, String providerId) {
         if (capabilityId == null || providerId == null) {
             return;
         }
-
         ConcurrentMap<String, CapabilityProviderRegistration> providers = capabilities.get(capabilityId);
         if (providers == null) {
             return;
         }
-
         providers.remove(providerId);
         if (providers.isEmpty()) {
             capabilities.remove(capabilityId, providers);
         }
     }
 
+    @Override
     public void unregisterAll(String providerId) {
         if (providerId == null || providerId.isBlank()) {
             return;
         }
-
         for (var entry : capabilities.entrySet()) {
             unregister(entry.getKey(), providerId);
         }
@@ -95,7 +95,6 @@ public final class DefaultCapabilityRegistry implements CapabilityRegistry {
         if (type == null) {
             return List.of();
         }
-
         return findAll().stream()
                 .filter(capability -> type.equals(capability.type()))
                 .toList();
@@ -113,7 +112,6 @@ public final class DefaultCapabilityRegistry implements CapabilityRegistry {
         if (providerId == null || providerId.isBlank()) {
             return List.of();
         }
-
         return capabilities.entrySet().stream()
                 .filter(entry -> entry.getValue().containsKey(providerId))
                 .map(java.util.Map.Entry::getKey)
@@ -126,12 +124,10 @@ public final class DefaultCapabilityRegistry implements CapabilityRegistry {
         if (capabilityId == null || capabilityId.isBlank()) {
             return List.of();
         }
-
         ConcurrentMap<String, CapabilityProviderRegistration> providers = capabilities.get(capabilityId);
         if (providers == null) {
             return List.of();
         }
-
         return providers.values().stream()
                 .sorted(Comparator.comparing(CapabilityProviderRegistration::providerId))
                 .toList();
