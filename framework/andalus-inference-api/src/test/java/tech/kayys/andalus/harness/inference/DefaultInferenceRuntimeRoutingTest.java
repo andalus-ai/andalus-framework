@@ -51,6 +51,38 @@ class DefaultInferenceRuntimeRoutingTest {
     }
 
     @Test
+    void removedPinnedProviderDoesNotFallBackToAnotherProvider() {
+        var fallbackInvocations = new java.util.concurrent.atomic.AtomicInteger();
+        var providerA = provider("provider-a", "shared-model");
+        InferenceProviderAdapter providerB = new InferenceProviderAdapter() {
+            @Override public String providerId() { return "provider-b"; }
+            @Override public boolean supports(String modelId) { return "shared-model".equals(modelId); }
+            @Override public CompletableFuture<InferenceResult> execute(InferenceRequest request) {
+                fallbackInvocations.incrementAndGet();
+                return CompletableFuture.completedFuture(InferenceResult.completed(
+                        "shared-model", "provider-b", "fallback", InferenceUsage.empty()));
+            }
+        };
+        var runtime = new DefaultInferenceRuntime(java.util.List.of(providerA, providerB));
+        var planned = InferencePlan.direct("shared-model", "provider-a", Set.of());
+        assertTrue(runtime.unregisterProvider("provider-a").isPresent());
+        var result = runtime.execute(InferenceRequest.of(planned, "hello"))
+                .toCompletableFuture().join();
+        assertEquals(InferenceStatus.PROVIDER_UNAVAILABLE, result.status());
+        assertEquals(0, fallbackInvocations.get());
+    }
+
+    @Test
+    void pinnedExecutionDoesNotDependOnCatalogDiscovery() {
+        var runtime = new DefaultInferenceRuntime(Set.of(provider("provider-a", "exact-model")));
+        var result = runtime.execute(InferenceRequest.of(
+                InferencePlan.direct("exact-model", "provider-a", Set.of()), "hello"))
+                .toCompletableFuture().join();
+        assertEquals(InferenceStatus.COMPLETED, result.status());
+        assertEquals("provider-a", result.providerId().orElseThrow());
+    }
+
+    @Test
     void rejectsDuplicateProviderRegistration() {
         var runtime = new DefaultInferenceRuntime();
         runtime.registerProvider(provider("openai", "gpt-model"));

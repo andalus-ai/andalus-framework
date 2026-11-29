@@ -152,3 +152,12 @@ Before changing provider/model discovery or inference candidate population, read
 - Reject duplicate candidate IDs in a replacement batch and leave the previous population intact on validation failure.
 - Keep `registerCandidate` for intentional incremental/legacy registration; catalog refresh integrations should replace the full population.
 - Keep the duplicate planner implementations in `andalus-harness` and `andalus-inference-api` behaviorally identical and test both.
+
+
+## Inference provider lifecycle
+
+- `DefaultInferenceRuntime.unregisterProvider(providerId)` removes a provider from future dispatch resolution and returns the removed adapter when present. Blank or unknown identifiers return an empty result.
+- Unregistration does not cancel requests already dispatched to an adapter. Runtime hosts must drain in-flight work before releasing provider resources.
+- A planned explicit provider pin remains a hard constraint at dispatch. If that provider has been unregistered, return provider-unavailable; never fall back to another provider that happens to support the model.
+- Exact pinned-model execution must remain independent of model catalog discovery. Catalog metadata guides planning; runtime dispatch resolves the exact currently registered provider.
+- Keep lifecycle and no-fallback semantics aligned and tested in both `andalus-harness` and `andalus-inference-api`.
