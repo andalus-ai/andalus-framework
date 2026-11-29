@@ -1190,6 +1190,7 @@ The integration path exposed an audit classification defect: `DefaultAgentToolEx
 - `5b0cb0f` — distinguish denied tool results from successful execution in audit events and cache only successful results.
 - `14fabfc`, `8b035d8` — assert denial audit outcome and cancellation short-circuit.
 - `918be6b` — execute all three workspace tools through the governed executor.
+- `02bcf0d` — declare checked filesystem I/O in the Quarkus integration test.
 
 ### Verification status
 
