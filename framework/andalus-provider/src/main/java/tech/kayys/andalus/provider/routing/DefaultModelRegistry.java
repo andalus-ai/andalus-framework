@@ -35,7 +35,7 @@ public class DefaultModelRegistry implements ModelRegistry {
         if (modelId == null || modelId.isBlank()) {
             return Optional.empty();
         }
-        return Optional.ofNullable(registry.get(normalizeModelId(modelId)));
+        return Optional.ofNullable(registry.get(requireModelId(modelId)));
     }
 
     @Override
@@ -43,17 +43,17 @@ public class DefaultModelRegistry implements ModelRegistry {
         if (spec == null) {
             throw new IllegalArgumentException("model specification is required");
         }
-        String key = normalizeModelId(spec.modelId());
+        String key = requireModelId(spec.modelId());
         if (spec.providerId() == null || spec.providerId().isBlank()) {
             throw new IllegalArgumentException("model providerId must not be blank");
         }
         registry.put(key, spec);
     }
 
-    private static String normalizeModelId(String modelId) {
+    private static String requireModelId(String modelId) {
         if (modelId == null || modelId.isBlank()) {
             throw new IllegalArgumentException("modelId must not be blank");
         }
-        return modelId.strip().toLowerCase(java.util.Locale.ROOT);
+        return modelId.strip();
     }
 }
