@@ -136,10 +136,11 @@ public class DefaultInferencePlanner implements InferencePlanner {
         List<InferenceCandidate> feasibleCandidates = new ArrayList<>();
         List<InferenceCandidateExclusion> exclusions = new ArrayList<>();
         ProviderHealthSnapshot healthSnapshot = currentHealthSnapshot();
+        Instant healthEvaluatedAt = Instant.now();
 
         // Stage A: Hard Feasibility Evaluation
         for (InferenceCandidate candidate : allCandidates) {
-            Optional<InferenceCandidateExclusion> exclusion = evaluateFeasibility(candidate, requirement, healthSnapshot);
+            Optional<InferenceCandidateExclusion> exclusion = evaluateFeasibility(candidate, requirement, healthSnapshot, healthEvaluatedAt);
             if (exclusion.isPresent()) {
                 exclusions.add(exclusion.get());
             } else {
@@ -171,10 +172,11 @@ public class DefaultInferencePlanner implements InferencePlanner {
     private Optional<InferenceCandidateExclusion> evaluateFeasibility(
             InferenceCandidate candidate,
             InferenceRequirement requirement,
-            ProviderHealthSnapshot healthSnapshot
+            ProviderHealthSnapshot healthSnapshot,
+            Instant healthEvaluatedAt
     ) {
         if (healthPolicy != ProviderHealthPolicy.DISABLED) {
-            ProviderHealthState state = healthSnapshot.stateAt(candidate.providerId(), Instant.now());
+            ProviderHealthState state = healthSnapshot.stateAt(candidate.providerId(), healthEvaluatedAt);
             if (!healthPolicy.permits(state)) {
                 String reason = switch (state) {
                     case UNAVAILABLE -> "PROVIDER_HEALTH_UNAVAILABLE";
