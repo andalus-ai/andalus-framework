@@ -10,7 +10,6 @@ import tech.kayys.andalus.spi.capability.MutableCapabilityRegistry;
 import tech.kayys.andalus.spi.plugin.MutablePluginRegistry;
 import tech.kayys.andalus.spi.plugin.Plugin;
 import tech.kayys.andalus.spi.plugin.PluginLifecycleManager;
-import tech.kayys.andalus.spi.plugin.PluginState;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
