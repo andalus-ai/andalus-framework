@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import tech.kayys.andalus.harness.inference.InferenceConstraints;
 import tech.kayys.andalus.harness.inference.InferenceInputRequirements;
 import tech.kayys.andalus.harness.inference.InferenceOutputRequirements;
+import tech.kayys.andalus.harness.inference.InferencePlan;
 import tech.kayys.andalus.harness.inference.InferenceRequirement;
 import tech.kayys.andalus.harness.inference.InferenceTask;
 import tech.kayys.andalus.harness.inference.OutputFormat;
@@ -248,4 +249,127 @@ class InferencePlannerTest {
         // CandidateId "provider:model-a" comes before "provider:model-b" lexicographically
         assertThat(result.plan().get().modelId()).isEqualTo("model-a");
     }
+
+
+    @Test
+    void directStrategy_honorsRequestedProviderForSharedModelId() {
+        planner.registerCandidate(InferenceCandidate.local("shared-model", "provider-a", Set.of("text-generation")));
+        planner.registerCandidate(InferenceCandidate.local("shared-model", "provider-b", Set.of("text-generation")));
+
+        InferenceRequirement req = new InferenceRequirement(
+                InferenceTask.GENERATION,
+                Set.of("text-generation"),
+                Optional.of("shared-model"),
+                Optional.of("provider-b"),
+                InferenceInputRequirements.empty(),
+                InferenceOutputRequirements.text(),
+                InferenceConstraints.defaults(),
+                Map.of()
+        );
+
+        InferencePlanningResult result = planner.plan(req).toCompletableFuture().join();
+
+        assertThat(result.isSuccess()).isTrue();
+        assertThat(result.plan().orElseThrow().modelId()).isEqualTo("shared-model");
+        assertThat(result.plan().orElseThrow().providerId()).contains("provider-b");
+    }
+
+    @Test
+    void directStrategy_withModelFromDifferentProvider_returnsProviderUnavailable() {
+        planner.registerCandidate(InferenceCandidate.local("shared-model", "provider-a", Set.of("text-generation")));
+
+        InferenceRequirement req = new InferenceRequirement(
+                InferenceTask.GENERATION,
+                Set.of("text-generation"),
+                Optional.of("shared-model"),
+                Optional.of("provider-b"),
+                InferenceInputRequirements.empty(),
+                InferenceOutputRequirements.text(),
+                InferenceConstraints.defaults(),
+                Map.of()
+        );
+
+        InferencePlanningResult result = planner.plan(req).toCompletableFuture().join();
+
+        assertThat(result.isSuccess()).isFalse();
+        assertThat(result.status()).isEqualTo(InferencePlanningStatus.PROVIDER_UNAVAILABLE);
+    }
+
+    @Test
+    void directStrategy_withProviderOnlyConstraint_selectsOnlyFromThatProvider() {
+        planner.registerCandidate(InferenceCandidate.local("model-a", "provider-a", Set.of("text-generation")));
+        planner.registerCandidate(InferenceCandidate.local("model-b", "provider-b", Set.of("text-generation")));
+
+        InferenceRequirement req = new InferenceRequirement(
+                InferenceTask.GENERATION,
+                Set.of("text-generation"),
+                Optional.empty(),
+                Optional.of("provider-b"),
+                InferenceInputRequirements.empty(),
+                InferenceOutputRequirements.text(),
+                InferenceConstraints.defaults(),
+                Map.of()
+        );
+
+        InferencePlanningResult result = planner.plan(req).toCompletableFuture().join();
+
+        assertThat(result.isSuccess()).isTrue();
+        assertThat(result.plan().orElseThrow().providerId()).contains("provider-b");
+        assertThat(result.plan().orElseThrow().modelId()).isEqualTo("model-b");
+    }
+
+    @Test
+    void directStrategy_withoutExplicitTarget_usesStableCandidateIdentity() {
+        InferenceCandidate candidateB = InferenceCandidate.local("model-b", "provider", Set.of("text-generation"));
+        InferenceCandidate candidateA = InferenceCandidate.local("model-a", "provider", Set.of("text-generation"));
+        DefaultInferencePlanner first = new DefaultInferencePlanner(PlanningStrategy.DIRECT);
+        first.registerCandidate(candidateB);
+        first.registerCandidate(candidateA);
+        DefaultInferencePlanner second = new DefaultInferencePlanner(PlanningStrategy.DIRECT);
+        second.registerCandidate(candidateA);
+        second.registerCandidate(candidateB);
+
+        InferenceRequirement req = new InferenceRequirement(
+                InferenceTask.GENERATION,
+                Set.of("text-generation"),
+                Optional.empty(),
+                Optional.empty(),
+                InferenceInputRequirements.empty(),
+                InferenceOutputRequirements.text(),
+                InferenceConstraints.defaults(),
+                Map.of()
+        );
+
+        InferencePlan firstPlan = first.plan(req).toCompletableFuture().join().plan().orElseThrow();
+        InferencePlan secondPlan = second.plan(req).toCompletableFuture().join().plan().orElseThrow();
+
+        assertThat(firstPlan.modelId()).isEqualTo("model-a");
+        assertThat(secondPlan.modelId()).isEqualTo("model-a");
+        assertThat(firstPlan.providerId()).isEqualTo(secondPlan.providerId());
+    }
+
+
+
+    @Test
+    void directStrategy_withAmbiguousModelAcrossProviders_requiresExplicitProvider() {
+        planner.registerCandidate(InferenceCandidate.local("shared-model", "provider-a", Set.of("text-generation")));
+        planner.registerCandidate(InferenceCandidate.local("shared-model", "provider-b", Set.of("text-generation")));
+
+        InferenceRequirement req = new InferenceRequirement(
+                InferenceTask.GENERATION,
+                Set.of("text-generation"),
+                Optional.of("shared-model"),
+                Optional.empty(),
+                InferenceInputRequirements.empty(),
+                InferenceOutputRequirements.text(),
+                InferenceConstraints.defaults(),
+                Map.of()
+        );
+
+        InferencePlanningResult result = planner.plan(req).toCompletableFuture().join();
+
+        assertThat(result.isSuccess()).isFalse();
+        assertThat(result.status()).isEqualTo(InferencePlanningStatus.PROVIDER_UNAVAILABLE);
+    }
+
 }

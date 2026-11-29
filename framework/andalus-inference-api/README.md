@@ -48,3 +48,19 @@ The module has no runtime dependencies and can be built without Gamelan, Aqli, Q
 ## Compatibility note
 
 The inference classes were previously packaged inside `andalus-harness`. They are moved without changing their package or public type names. `andalus-harness` now depends on `andalus-inference-api`, preserving the types on its transitive classpath for existing consumers. Consumers should migrate their direct Maven dependency to this focused module to avoid pulling the full harness dependency graph.
+
+
+## Deterministic inference planning
+
+`InferencePlanner` and `DefaultInferencePlanner` provide a deterministic, model-independent candidate selection layer.
+
+- `DIRECT` honors an explicit model and/or provider as a hard constraint. Both identifiers are matched exactly.
+- When a model is shared by multiple providers, a caller-supplied provider ID is required to disambiguate the target. The planner never silently chooses another provider.
+- A requested provider without a model constrains selection to candidates registered by that provider.
+- If the requested model is absent, planning returns `MODEL_UNAVAILABLE`; if the requested model/provider pair is not registered, it returns `PROVIDER_UNAVAILABLE`; if the target exists but violates a hard requirement, it returns `CONSTRAINT_CONFLICT`.
+- With no explicit target, `DIRECT` uses stable candidate-ID ordering rather than registry iteration order.
+- `ADAPTIVE` filters hard constraints first and then ranks eligible candidates by observed latency, estimated cost and stable candidate ID.
+
+The planner is deliberately deterministic and does not call an LLM. Candidate metadata is supplied by the embedding runtime/adapter; it is not inferred from model names. Unknown telemetry remains unknown and sorts behind candidates with known latency/cost in adaptive mode.
+
+This is a focused planning primitive, not yet the complete cross-provider orchestration control plane. Runtime integration still needs to populate candidate metadata from trusted provider/model registrations and enforce organization/tenant policy, privacy, pricing provenance, budget reservations, availability and resource constraints before dispatch. Explicit pin semantics must remain hard constraints across that integration.

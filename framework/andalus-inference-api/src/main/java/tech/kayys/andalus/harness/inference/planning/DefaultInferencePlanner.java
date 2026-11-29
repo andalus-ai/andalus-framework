@@ -174,41 +174,105 @@ public class DefaultInferencePlanner implements InferencePlanner {
             List<InferenceCandidate> all,
             List<InferenceCandidateExclusion> exclusions
     ) {
-        if (requirement.requestedModel().isPresent()) {
-            String requestedModel = requirement.requestedModel().get();
+        Optional<String> requestedModel = requirement.requestedModel();
+        Optional<String> requestedProvider = requirement.requestedProvider();
 
+        // Resolve the caller's explicit identity as an exact model/provider pair.
+        // A provider-only request is also a hard constraint, never a preference.
+        List<InferenceCandidate> requestedCandidates = all.stream()
+                .filter(candidate -> requestedModel
+                        .map(modelId -> candidate.modelId().equals(modelId))
+                        .orElse(true))
+                .filter(candidate -> requestedProvider
+                        .map(providerId -> candidate.providerId().equals(providerId))
+                        .orElse(true))
+                .sorted(Comparator.comparing(InferenceCandidate::candidateId))
+                .toList();
+
+        if (requestedModel.isPresent() && requestedCandidates.isEmpty()) {
+            String modelId = requestedModel.get();
+            boolean modelRegistered = all.stream().anyMatch(candidate -> candidate.modelId().equals(modelId));
+            if (!modelRegistered) {
+                return InferencePlanningResult.failed(
+                        InferencePlanningStatus.MODEL_UNAVAILABLE,
+                        "Requested model '" + modelId + "' is not registered",
+                        exclusions
+                );
+            }
+            return InferencePlanningResult.failed(
+                    InferencePlanningStatus.PROVIDER_UNAVAILABLE,
+                    "Requested provider '" + requestedProvider.orElse("") +
+                            "' does not advertise model '" + modelId + "'",
+                    exclusions
+            );
+        }
+
+        if (requestedProvider.isPresent() && requestedCandidates.isEmpty()) {
+            return InferencePlanningResult.failed(
+                    InferencePlanningStatus.PROVIDER_UNAVAILABLE,
+                    "Requested provider '" + requestedProvider.get() + "' has no registered inference candidates",
+                    exclusions
+            );
+        }
+
+        if (requestedModel.isPresent() && requestedProvider.isEmpty()) {
+            long matchingProviders = requestedCandidates.stream()
+                    .map(InferenceCandidate::providerId)
+                    .distinct()
+                    .count();
+            if (matchingProviders > 1) {
+                return InferencePlanningResult.failed(
+                        InferencePlanningStatus.PROVIDER_UNAVAILABLE,
+                        "Model '" + requestedModel.get()
+                                + "' is advertised by multiple providers; specify an explicit provider ID",
+                        exclusions
+                );
+            }
+        }
+
+        if (requestedModel.isPresent() || requestedProvider.isPresent()) {
             Optional<InferenceCandidate> match = feasible.stream()
-                    .filter(c -> c.modelId().equals(requestedModel))
-                    .findFirst();
+                    .filter(candidate -> requestedModel
+                            .map(modelId -> candidate.modelId().equals(modelId))
+                            .orElse(true))
+                    .filter(candidate -> requestedProvider
+                            .map(providerId -> candidate.providerId().equals(providerId))
+                            .orElse(true))
+                    .min(Comparator.comparing(InferenceCandidate::candidateId));
 
             if (match.isPresent()) {
                 InferenceCandidate chosen = match.get();
-                InferencePlan plan = createPlan(chosen, requirement, "DIRECT", "Requested model honored directly");
+                InferencePlan plan = createPlan(
+                        chosen,
+                        requirement,
+                        "DIRECT",
+                        "Exact requested model/provider constraints honored"
+                );
                 return InferencePlanningResult.planned(plan, exclusions);
             }
 
-            boolean existedAtAll = all.stream().anyMatch(c -> c.modelId().equals(requestedModel));
-            if (existedAtAll) {
-                return InferencePlanningResult.failed(
-                        InferencePlanningStatus.CONSTRAINT_CONFLICT,
-                        "Requested model '" + requestedModel + "' is infeasible under constraints",
-                        exclusions
-                );
-            } else {
-                return InferencePlanningResult.failed(
-                        InferencePlanningStatus.MODEL_UNAVAILABLE,
-                        "Requested model '" + requestedModel + "' is not registered",
-                        exclusions
-                );
-            }
+            return InferencePlanningResult.failed(
+                    InferencePlanningStatus.CONSTRAINT_CONFLICT,
+                    "Requested model/provider target is registered but infeasible under the supplied constraints",
+                    exclusions
+            );
         }
 
         if (feasible.isEmpty()) {
             return buildNoFeasibleResult(requirement, exclusions);
         }
 
-        InferenceCandidate first = feasible.get(0);
-        InferencePlan plan = createPlan(first, requirement, "DIRECT", "Selected first feasible candidate under DIRECT strategy");
+        // ConcurrentHashMap iteration order is not a selection policy. Use a
+        // stable candidate identity so DIRECT mode is deterministic across runs.
+        InferenceCandidate first = feasible.stream()
+                .min(Comparator.comparing(InferenceCandidate::candidateId))
+                .orElseThrow();
+        InferencePlan plan = createPlan(
+                first,
+                requirement,
+                "DIRECT",
+                "Selected first feasible candidate by stable candidate identity"
+        );
         return InferencePlanningResult.planned(plan, exclusions);
     }
 
