@@ -161,3 +161,14 @@ Before changing provider/model discovery or inference candidate population, read
 - A planned explicit provider pin remains a hard constraint at dispatch. If that provider has been unregistered, return provider-unavailable; never fall back to another provider that happens to support the model.
 - Exact pinned-model execution must remain independent of model catalog discovery. Catalog metadata guides planning; runtime dispatch resolves the exact currently registered provider.
 - Keep lifecycle and no-fallback semantics aligned and tested in both `andalus-harness` and `andalus-inference-api`.
+
+## Provider health and availability guardrails
+
+- Keep provider health observations separate from model descriptors/catalog metadata and from provider invocation registration. Do not add another provider registry or infer health from a successful catalog refresh.
+- Use `ProviderHealthObservation` and immutable `ProviderHealthSnapshot` values. Missing, future-dated, and expired observations are `UNKNOWN`, never implicitly healthy.
+- Keep host-owned probing, refresh scheduling, circuit breakers, and atomic snapshot publication outside the provider-neutral inference API. The API consumes a snapshot supplier and adds no scheduler or network dependency.
+- Health policy is explicit: `DISABLED` preserves legacy behavior; `REQUIRE_KNOWN` allows fresh healthy/degraded states; `REQUIRE_HEALTHY` requires a fresh healthy state.
+- Capture one immutable health snapshot and one evaluation instant per planning operation. Recheck the latest published snapshot at dispatch.
+- Health-aware planning may exclude unhealthy candidates for unpinned AUTO/ADAPTIVE selection. An explicit model/provider pin that is unhealthy must fail with provider-unavailable; never substitute another provider.
+- Apply the same health contract, policy, planner filtering, dispatch guard, and tests in both `andalus-inference-api` and `andalus-harness`.
+- Provider-wide health is not model-specific readiness. Do not claim every model is healthy because its provider is healthy; add a distinct model-scoped contract only when a real use case requires it.
