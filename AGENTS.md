@@ -48,10 +48,9 @@ This file applies to the entire Andalus Framework repository. Read `DEVELOPMENT_
 - Document thread-safety, lifecycle, nullability, error handling and compatibility expectations for public contracts.
 - In the final change summary, list affected modules, API compatibility impact, tests actually run and any runtime migration required.
 
-
 ## Decision architecture
 
-The deterministic-first Decision Engine and optional AI Decision Model are documented in docs/architecture/DECISION_ENGINE.md.
+The deterministic-first Decision Engine and optional AI Decision Model are documented in `docs/architecture/DECISION_ENGINE.md`.
 
 - Deterministic rules, policy, authorization, capability resolution, budget enforcement and routing constraints remain authoritative and usable without an LLM.
 - The optional Decision Model may interpret ambiguous intent and propose a bounded structured plan; its output is untrusted and advisory.
@@ -63,10 +62,9 @@ The deterministic-first Decision Engine and optional AI Decision Model are docum
 - Do not select a Decision Model by parameter count alone. Benchmark structured-output adherence, plan validity, capability selection, injection robustness, CPU/GPU latency, memory, throughput and cost.
 - Deterministic fallback or clarification must remain available when model inference is disabled, unavailable, invalid or timed out.
 
-
 ## Decision Engine source-audit guardrails
 
-Before adding decision/orchestration APIs, read docs/architecture/DECISION_ENGINE.md and docs/architecture/DECISION_ENGINE_SOURCE_AUDIT.md.
+Before adding decision/orchestration APIs, read `docs/architecture/DECISION_ENGINE.md` and `docs/architecture/DECISION_ENGINE_SOURCE_AUDIT.md`.
 
 - Reuse the existing ExecutionGraph/ExecutionNode/ExecutionEdge and WorkflowEngine; do not add a parallel PlanGraph or workflow engine.
 - Keep capability routing, model routing and agent routing as distinct responsibilities.
@@ -77,7 +75,6 @@ Before adding decision/orchestration APIs, read docs/architecture/DECISION_ENGIN
 - Inventory existing policy, guardrail, workflow and inference contracts before introducing decision tables or a new rules engine. DMN remains optional.
 - Add deterministic-only tests before optional model-assisted behavior.
 
-
 ## Existing DecisionEngine API ownership
 
 - `andalus-harness` already defines an agent-turn `DecisionEngine` over `DecisionStrategy`/`AgentDecision`; preserve its action-selection semantics.
@@ -85,7 +82,6 @@ Before adding decision/orchestration APIs, read docs/architecture/DECISION_ENGIN
 - Do not add another unqualified `DecisionEngine` or merge model routing into either existing API.
 - Name new seams explicitly: model resolution/routing, optional Decision Model proposal, agent-turn decision, and knowledge reasoning.
 - Policy-aware provider/model routing and deployment integrations belong in the Andalus runtime; add portable Framework contracts only when shared by multiple consumers.
-
 
 ## Inference planning implementation guardrails
 
@@ -111,7 +107,6 @@ Before changing provider/model discovery or inference candidate population, read
 - Keep catalog discovery optional; exact pinned-model execution must remain possible without a discovered catalog.
 - Keep AQLI optional and provider-agnostic.
 
-
 ## Typed provider model descriptor guardrails
 
 - Use `tech.kayys.andalus.inference.catalog.ModelDescriptor` as the additive typed metadata snapshot; do not create a parallel model-description abstraction without an explicit source audit.
@@ -122,20 +117,26 @@ Before changing provider/model discovery or inference candidate population, read
 - Keep descriptors immutable snapshots; do not turn them into provider registries or invocation handles.
 - Preserve the legacy `ModelInfo` constructor and provider SPI compatibility.
 
-
 ## Immutable model catalog snapshots
 
-- Use ModelCatalogSnapshot as the immutable Framework value view over validated ModelDescriptor instances.
+- Use `ModelCatalogSnapshot` as the immutable Framework value view over validated `ModelDescriptor` instances.
 - Preserve composite (providerId, modelId) identity; shared model IDs across providers are valid and must remain distinguishable.
 - Keep snapshot ordering deterministic and returned collections immutable.
 - Do not put provider instances, discovery, refresh scheduling, atomic publication, stale-data policy, or provider-failure recovery in the Framework snapshot contract; these belong to the runtime composition root.
 - A new snapshot must not mutate or invalidate an already published snapshot or an in-flight inference plan.
 - Never resolve a model ID-only lookup by choosing the first provider; preserve all matches and require an explicit provider when ambiguous.
 
-
 ## Exact model registry semantics
 
-- DefaultModelRegistry lookup is exact and case-sensitive after surrounding whitespace is removed from identifiers.
+- `DefaultModelRegistry` lookup is exact and case-sensitive after surrounding whitespace is removed from identifiers.
 - Unknown model IDs must return empty; never fuzzy-match, infer a provider, or synthesize operational metadata from model-name patterns.
 - Register aliases and model specifications explicitly. Static seed entries are configuration, not runtime provider availability or verified metadata.
 - Keep provider discovery, health, refresh and last-known-good lifecycle in the runtime composition root.
+
+## Model descriptor source SPI
+
+- `ModelDescriptorSource` is optional and independent of the agent-execution `Provider` and inference invocation SPIs; do not require existing providers to implement discovery.
+- Use `ModelDescriptorBatch` as the immutable complete response; an empty batch is a successful empty result, while incomplete discovery must fail exceptionally rather than publish a partial batch.
+- Treat `sourceId` as a diagnostic source identity, never as a provider ID. Preserve explicit provider/model identity and descriptor provenance.
+- Runtime owns timeouts, retries, source health, trust/freshness policy, atomic catalog publication and last-known-good retention.
+- Keep descriptor source implementations free of runtime-specific dependencies in this module; provider API, operator configuration and verified registry adapters may implement the SPI independently.

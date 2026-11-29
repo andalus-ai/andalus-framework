@@ -40,6 +40,28 @@ Consumers must apply their own trust policy to provenance before using
 metadata to satisfy hard routing constraints.
 
 
+## Model descriptor sources
+
+`ModelDescriptorSource` is an optional discovery SPI, separate from the
+agent-execution `Provider` and inference invocation contracts. A deployment
+may implement it using a provider's model-description API, operator-managed
+configuration, or a verified registry. Existing providers are not required to
+implement discovery, and a deployment may operate without any descriptor
+source.
+
+Each call returns a complete `ModelDescriptorBatch` with a stable diagnostic
+source ID, capture timestamp, and immutable descriptors. An empty batch means
+the source successfully confirmed that it has no models. An incomplete or
+unavailable source must complete exceptionally rather than return a partial
+batch. The runtime owns timeouts, retries, trust policy, freshness checks,
+atomic snapshot publication, and last-known-good retention. A source ID is not
+a provider ID; one source may describe models from multiple providers.
+
+The batch validates unique composite provider/model identities and sorts
+descriptors deterministically. It preserves descriptor provenance and all
+unknown optional metadata as supplied.
+
+
 ## Immutable catalog snapshots
 
 ModelCatalogSnapshot is an immutable value view over descriptors that have
