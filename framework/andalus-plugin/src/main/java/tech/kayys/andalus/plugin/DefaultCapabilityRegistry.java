@@ -25,9 +25,6 @@ public final class DefaultCapabilityRegistry implements MutableCapabilityRegistr
         if (capabilityId.isBlank() || providerId.isBlank()) {
             throw new IllegalArgumentException("capabilityId and providerId cannot be blank");
         }
-        if (!capabilityId.equals(capability.id())) {
-            throw new IllegalArgumentException("capabilityId must match capability.id()");
-        }
 
         ConcurrentMap<String, CapabilityProviderRegistration> providers =
                 capabilities.computeIfAbsent(capabilityId, ignored -> new ConcurrentHashMap<>());
