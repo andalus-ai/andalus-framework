@@ -62,3 +62,17 @@ The deterministic-first Decision Engine and optional AI Decision Model are docum
 - Do not make DMN or a particular AI model mandatory. Consider DMN as an optional decision-table interchange adapter only when interoperability requires it.
 - Do not select a Decision Model by parameter count alone. Benchmark structured-output adherence, plan validity, capability selection, injection robustness, CPU/GPU latency, memory, throughput and cost.
 - Deterministic fallback or clarification must remain available when model inference is disabled, unavailable, invalid or timed out.
+
+
+## Decision Engine source-audit guardrails
+
+Before adding decision/orchestration APIs, read docs/architecture/DECISION_ENGINE.md and docs/architecture/DECISION_ENGINE_SOURCE_AUDIT.md.
+
+- Reuse the existing ExecutionGraph/ExecutionNode/ExecutionEdge and WorkflowEngine; do not add a parallel PlanGraph or workflow engine.
+- Keep capability routing, model routing and agent routing as distinct responsibilities.
+- Reuse CapabilityRegistry/CapabilityRouter for capability selection; do not create another capability catalog.
+- Reuse InferenceProvider for model invocation; a DecisionModel SPI, if needed, is a narrow semantic adapter, not a second inference-provider abstraction.
+- Reuse PolicyAuthorizationService for authorization, but do not confuse authorization with budget reservation/pricing or provider/model governance.
+- Address InferenceService's non-exact prefix resolution through a compatibility-aware model resolver; never silently substitute a pinned model.
+- Inventory existing policy, guardrail, workflow and inference contracts before introducing decision tables or a new rules engine. DMN remains optional.
+- Add deterministic-only tests before optional model-assisted behavior.
