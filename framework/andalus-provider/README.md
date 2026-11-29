@@ -53,3 +53,17 @@ It is not a discovery service or provider registry. Generation assignment,
 atomic publication, provider-level refresh failures, last-known-good retention,
 and stale-data policy remain responsibilities of the runtime that owns
 provider lifecycle. Creating a new snapshot never mutates an existing one.
+
+
+## Exact model registry lookup
+
+DefaultModelRegistry is an in-memory registry of explicitly registered ModelSpec
+entries (including its static seed catalog). Lookup is exact and preserves the
+model identifier's case. Unknown identifiers return Optional.empty(); the
+registry does not fuzzy-match aliases or synthesize capabilities, context
+limits, prices, latency, quality, provider identity, or locality from a name.
+
+Register aliases as explicit entries if an application needs them. Provider
+discovery and metadata refresh are separate runtime responsibilities; the
+seed catalog is configuration, not evidence that a provider is currently
+available or that its metadata has been verified at runtime.

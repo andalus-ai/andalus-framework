@@ -131,3 +131,11 @@ Before changing provider/model discovery or inference candidate population, read
 - Do not put provider instances, discovery, refresh scheduling, atomic publication, stale-data policy, or provider-failure recovery in the Framework snapshot contract; these belong to the runtime composition root.
 - A new snapshot must not mutate or invalidate an already published snapshot or an in-flight inference plan.
 - Never resolve a model ID-only lookup by choosing the first provider; preserve all matches and require an explicit provider when ambiguous.
+
+
+## Exact model registry semantics
+
+- DefaultModelRegistry lookup is exact and case-sensitive after surrounding whitespace is removed from identifiers.
+- Unknown model IDs must return empty; never fuzzy-match, infer a provider, or synthesize operational metadata from model-name patterns.
+- Register aliases and model specifications explicitly. Static seed entries are configuration, not runtime provider availability or verified metadata.
+- Keep provider discovery, health, refresh and last-known-good lifecycle in the runtime composition root.
