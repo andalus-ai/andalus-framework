@@ -141,3 +141,22 @@ Benchmark optional models against representative application-neutral tasks on ta
 ## 10. Decision-table and AI model terminology
 
 Use **Decision Engine** for the deterministic framework capability and **Decision Model** for the optional AI-assisted proposal provider. Avoid calling the latter the mandatory orchestrator model. The runtime may expose deployment profiles such as deterministic-only, hybrid-local, and hybrid-managed, but profiles are presets rather than hard-coded product limitations.
+
+
+## 11. Relationship to existing Framework DecisionEngine APIs
+
+The repository already contains two domain-specific interfaces named `DecisionEngine`:
+
+- `andalus-harness` coordinates an agent-turn `DecisionStrategy` and validates the resulting `AgentDecision` against `DecisionConstraints`. It decides the agent's next action; it is not the federated model catalog or model router.
+- `andalus-knowledge` exposes a knowledge-reasoning decision contract over `DecisionRequest` and `KnowledgeContext`. It is scoped to knowledge reasoning.
+
+These APIs must retain their current bounded semantics. Do not broaden either interface to absorb model catalog, provider selection, pricing, hardware placement, budget reservation or workflow planning. Do not add a third unqualified `DecisionEngine` type.
+
+For implementation, name the missing seams explicitly:
+
+- **Model resolution/routing** deterministically resolves AUTO, CAPABILITY, PINNED_MODEL and PREFERRED_MODEL requests against trusted catalog metadata and runtime policy. The policy-aware control plane and operational integrations belong in the Andalus runtime; portable value contracts belong in Framework only when multiple runtimes/consumers need them.
+- **Decision Model proposal SPI** optionally interprets ambiguous intent and proposes bounded structured requirements or a plan. It is a semantic adapter over existing `InferenceProvider`, not a second inference abstraction.
+- **Agent-turn decision** remains the responsibility of the existing harness `DecisionEngine`.
+- **Knowledge reasoning** remains the responsibility of the existing knowledge `DecisionEngine`.
+
+The deterministic-first principle still applies across these boundaries: hard constraints, exact identity, policy, authorization, budget and final validation are deterministic and authoritative. Optional model output is advisory and never grants permission. See [the source audit](DECISION_ENGINE_SOURCE_AUDIT.md) for the inspected contracts and implementation guardrails.
