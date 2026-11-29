@@ -153,7 +153,7 @@ public class DefaultInferencePlanner implements InferencePlanner {
         if (strategy == PlanningStrategy.DIRECT) {
             return CompletableFuture.completedFuture(planDirect(requirement, feasibleCandidates, allCandidates, exclusions));
         } else {
-            return CompletableFuture.completedFuture(planAdaptive(requirement, feasibleCandidates, exclusions));
+            return CompletableFuture.completedFuture(planAdaptive(requirement, feasibleCandidates, exclusions, healthSnapshot, healthEvaluatedAt));
         }
     }
 
@@ -417,16 +417,23 @@ public class DefaultInferencePlanner implements InferencePlanner {
     private InferencePlanningResult planAdaptive(
             InferenceRequirement requirement,
             List<InferenceCandidate> feasible,
-            List<InferenceCandidateExclusion> exclusions
+            List<InferenceCandidateExclusion> exclusions,
+            ProviderHealthSnapshot healthSnapshot,
+            Instant healthEvaluatedAt
     ) {
         if (feasible.isEmpty()) {
             return buildNoFeasibleResult(requirement, exclusions);
         }
 
-        // Stage B: Multi-criteria optimization ranking (latency ASC -> cost ASC -> stable candidateId ASC)
+        // Prefer healthy providers over degraded providers before optimizing latency/cost.
+        // DISABLED keeps the previous ordering because no health snapshot participates.
         feasible.sort(Comparator
-                .comparingLong((InferenceCandidate c) -> c.telemetry().observedLatencyMillis().orElse(Long.MAX_VALUE))
-                .thenComparingLong(c -> c.telemetry().estimatedCostPer1kTokensMicros().orElse(Long.MAX_VALUE))
+                .comparingInt((InferenceCandidate candidate) -> healthPolicy == ProviderHealthPolicy.DISABLED
+                        ? 0
+                        : healthSnapshot.stateAt(candidate.providerId(), healthEvaluatedAt) == ProviderHealthState.HEALTHY
+                                ? 0 : 1)
+                .thenComparingLong(candidate -> candidate.telemetry().observedLatencyMillis().orElse(Long.MAX_VALUE))
+                .thenComparingLong(candidate -> candidate.telemetry().estimatedCostPer1kTokensMicros().orElse(Long.MAX_VALUE))
                 .thenComparing(InferenceCandidate::candidateId)
         );
 
