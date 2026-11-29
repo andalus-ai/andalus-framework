@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import tech.kayys.andalus.harness.inference.InferenceConstraints;
 import tech.kayys.andalus.harness.inference.InferenceInputRequirements;
 import tech.kayys.andalus.harness.inference.InferenceOutputRequirements;
+import tech.kayys.andalus.harness.inference.InferencePlan;
 import tech.kayys.andalus.harness.inference.InferenceRequirement;
 import tech.kayys.andalus.harness.inference.InferenceTask;
 import tech.kayys.andalus.harness.inference.OutputFormat;
