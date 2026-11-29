@@ -38,6 +38,28 @@ class ProviderHealthPlanningTest {
     }
 
     @Test
+    void adaptivePlanningRanksHealthyAheadOfDegradedBeforeLatencyAndCost() {
+        var candidates = List.of(
+                candidate("model-a", "provider-a"),
+                candidate("model-a", "provider-b"));
+        var snapshot = snapshot(
+                observation("provider-a", ProviderHealthState.DEGRADED),
+                observation("provider-b", ProviderHealthState.HEALTHY));
+        var planner = new DefaultInferencePlanner(candidates, PlanningStrategy.ADAPTIVE,
+                DeploymentMode.HYBRID, () -> snapshot, ProviderHealthPolicy.REQUIRE_KNOWN);
+        var adaptive = new InferenceRequirement(
+                InferenceTask.GENERATION, Set.of("text-generation"),
+                Optional.empty(), Optional.empty(),
+                InferenceInputRequirements.empty(), InferenceOutputRequirements.text(),
+                InferenceConstraints.defaults(), Map.of("strategy", "ADAPTIVE"));
+
+        var result = planner.plan(adaptive).toCompletableFuture().join();
+
+        assertTrue(result.isSuccess());
+        assertEquals("provider-b", result.plan().orElseThrow().providerId().orElseThrow());
+    }
+
+    @Test
     void unavailablePinnedProviderFailsWithoutSelectingAnotherProvider() {
         var candidates = List.of(
                 candidate("model-a", "provider-a"),
