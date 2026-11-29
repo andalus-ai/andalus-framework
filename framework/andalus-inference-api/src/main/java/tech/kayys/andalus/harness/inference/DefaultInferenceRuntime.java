@@ -145,7 +145,16 @@ public class DefaultInferenceRuntime implements InferenceRuntime {
                         return InferenceResult.failed(InferenceStatus.FAILED, ex.getMessage());
                     });
         } else {
-            executionFuture = executionFuture.exceptionally(ex    private ProviderHealthState providerHealthState(InferenceProviderAdapter provider) {
+            executionFuture = executionFuture.exceptionally(ex -> {
+                LOG.log(Level.WARNING, "Inference execution error", ex);
+                return InferenceResult.failed(InferenceStatus.FAILED, ex.getMessage());
+            });
+        }
+
+        return executionFuture;
+    }
+
+    private ProviderHealthState providerHealthState(InferenceProviderAdapter provider) {
         if (healthPolicy == ProviderHealthPolicy.DISABLED) {
             return ProviderHealthState.HEALTHY;
         }
@@ -159,11 +168,6 @@ public class DefaultInferenceRuntime implements InferenceRuntime {
         return snapshot == null
                 ? ProviderHealthState.UNKNOWN
                 : snapshot.stateAt(provider.providerId(), Instant.now());
-    }
-
-    : snapshot.stateAt(provider.providerId(), Instant.now());
-        return "Provider '" + provider.providerId() + "' is not eligible under health policy "
-                + healthPolicy + " (observed state: " + state + ")";
     }
 
     private Optional<InferenceProviderAdapter> resolveProvider(InferencePlan plan) {
