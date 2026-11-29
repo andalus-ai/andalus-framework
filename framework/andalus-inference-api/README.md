@@ -55,7 +55,7 @@ The inference classes were previously packaged inside `andalus-harness`. They ar
 `InferencePlanner` and `DefaultInferencePlanner` provide a deterministic, model-independent candidate selection layer.
 
 - `DIRECT` honors an explicit model and/or provider as a hard constraint. Both identifiers are matched exactly.
-- When a model is shared by multiple providers, a caller-supplied provider ID disambiguates the target. The planner never silently chooses another provider.
+- When a model is shared by multiple providers, a caller-supplied provider ID is required to disambiguate the target. The planner never silently chooses another provider.
 - A requested provider without a model constrains selection to candidates registered by that provider.
 - If the requested model is absent, planning returns `MODEL_UNAVAILABLE`; if the requested model/provider pair is not registered, it returns `PROVIDER_UNAVAILABLE`; if the target exists but violates a hard requirement, it returns `CONSTRAINT_CONFLICT`.
 - With no explicit target, `DIRECT` uses stable candidate-ID ordering rather than registry iteration order.
