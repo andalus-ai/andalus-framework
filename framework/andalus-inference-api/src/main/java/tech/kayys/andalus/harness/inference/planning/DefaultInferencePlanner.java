@@ -102,20 +102,31 @@ public class DefaultInferencePlanner implements InferencePlanner {
             InferenceCandidate candidate,
             InferenceRequirement requirement
     ) {
+        // Catalog declarations preserve unknown values; legacy candidates retain their
+        // historical explicit local/limits fields.
+        Optional<InferenceCandidateMetadata> declared = candidate.declaredMetadata();
+
         // 1. Deployment mode check
-        if (deploymentMode == DeploymentMode.LOCAL_ONLY && !candidate.local()) {
-            return Optional.of(InferenceCandidateExclusion.of(
-                    candidate.candidateId(),
-                    "DEPLOYMENT_RESTRICTION",
-                    "Deployment mode is LOCAL_ONLY, but candidate is remote"
-            ));
-        }
-        if (deploymentMode == DeploymentMode.CLOUD_ONLY && candidate.local()) {
-            return Optional.of(InferenceCandidateExclusion.of(
-                    candidate.candidateId(),
-                    "DEPLOYMENT_RESTRICTION",
-                    "Deployment mode is CLOUD_ONLY, but candidate is local"
-            ));
+        if (deploymentMode != DeploymentMode.HYBRID) {
+            Optional<Boolean> locality = declared
+                    .map(InferenceCandidateMetadata::local)
+                    .orElseGet(() -> Optional.of(candidate.local()));
+            if (locality.isEmpty()) {
+                return Optional.of(InferenceCandidateExclusion.of(
+                        candidate.candidateId(), "UNKNOWN_DEPLOYMENT_LOCATION",
+                        "Deployment location is unknown and cannot satisfy a deployment-mode constraint"));
+            }
+            boolean local = locality.get();
+            if (deploymentMode == DeploymentMode.LOCAL_ONLY && !local) {
+                return Optional.of(InferenceCandidateExclusion.of(
+                        candidate.candidateId(), "DEPLOYMENT_RESTRICTION",
+                        "Deployment mode is LOCAL_ONLY, but candidate is remote"));
+            }
+            if (deploymentMode == DeploymentMode.CLOUD_ONLY && local) {
+                return Optional.of(InferenceCandidateExclusion.of(
+                        candidate.candidateId(), "DEPLOYMENT_RESTRICTION",
+                        "Deployment mode is CLOUD_ONLY, but candidate is local"));
+            }
         }
 
         // 2. Capability matching check
@@ -129,26 +140,54 @@ public class DefaultInferencePlanner implements InferencePlanner {
             }
         }
 
-        // 3. Structured output format check
+        // 3. Structured output / streaming checks
         OutputFormat format = requirement.output().format();
-        if ((format == OutputFormat.JSON || format == OutputFormat.STRUCTURED)
-                && !candidate.limits().supportsStructuredOutput()) {
-            return Optional.of(InferenceCandidateExclusion.of(
-                    candidate.candidateId(),
-                    "UNSUPPORTED_OUTPUT_FORMAT",
-                    "Candidate does not support structured/JSON output format"
-            ));
+        Optional<Boolean> structured = declared
+                .map(InferenceCandidateMetadata::supportsStructuredOutput)
+                .orElseGet(() -> Optional.of(candidate.limits().supportsStructuredOutput()));
+        if (format == OutputFormat.JSON || format == OutputFormat.STRUCTURED) {
+            if (structured.isEmpty()) {
+                return Optional.of(InferenceCandidateExclusion.of(
+                        candidate.candidateId(), "UNKNOWN_STRUCTURED_OUTPUT_SUPPORT",
+                        "Structured-output support is unknown"));
+            }
+            if (!structured.get()) {
+                return Optional.of(InferenceCandidateExclusion.of(
+                        candidate.candidateId(), "UNSUPPORTED_OUTPUT_FORMAT",
+                        "Candidate does not support structured/JSON output format"));
+            }
+        }
+        if (requirement.output().streaming()) {
+            Optional<Boolean> streaming = declared
+                    .map(InferenceCandidateMetadata::supportsStreaming)
+                    .orElseGet(() -> Optional.of(candidate.limits().supportsStreaming()));
+            if (streaming.isEmpty()) {
+                return Optional.of(InferenceCandidateExclusion.of(
+                        candidate.candidateId(), "UNKNOWN_STREAMING_SUPPORT",
+                        "Streaming support is unknown"));
+            }
+            if (!streaming.get()) {
+                return Optional.of(InferenceCandidateExclusion.of(
+                        candidate.candidateId(), "UNSUPPORTED_STREAMING",
+                        "Candidate does not support streaming"));
+            }
         }
 
         // 4. Context token limit check
         if (requirement.input().estimatedTokens().isPresent()) {
             int estimated = requirement.input().estimatedTokens().get();
-            if (estimated > candidate.limits().maxContextTokens()) {
+            Optional<Long> maxContext = declared
+                    .map(InferenceCandidateMetadata::maxContextTokens)
+                    .orElseGet(() -> Optional.of(candidate.limits().maxContextTokens()));
+            if (maxContext.isEmpty()) {
                 return Optional.of(InferenceCandidateExclusion.of(
-                        candidate.candidateId(),
-                        "CONTEXT_LIMIT_EXCEEDED",
-                        "Estimated input tokens (" + estimated + ") exceed candidate max context (" + candidate.limits().maxContextTokens() + ")"
-                ));
+                        candidate.candidateId(), "UNKNOWN_CONTEXT_LIMIT",
+                        "Context limit is unknown and cannot validate the estimated input size"));
+            }
+            if (estimated > maxContext.get()) {
+                return Optional.of(InferenceCandidateExclusion.of(
+                        candidate.candidateId(), "CONTEXT_LIMIT_EXCEEDED",
+                        "Estimated input tokens (" + estimated + ") exceed candidate max context (" + maxContext.get() + ")"));
             }
         }
 
