@@ -13,11 +13,13 @@ class InferencePlannerCandidateReplacementTest {
         DefaultInferencePlanner planner = new DefaultInferencePlanner();
         planner.registerCandidate(InferenceCandidate.local("old-model", "provider-a", java.util.Set.of("text")));
 
-        planner.replaceCandidates(List.of(
-                InferenceCandidate.local("model-z", "provider-z", java.util.Set.of("text")),
-                InferenceCandidate.local("model-a", "provider-a", java.util.Set.of("text"))));
+        InferenceCandidate modelZ =
+                InferenceCandidate.local("model-z", "provider-z", java.util.Set.of("text"));
+        InferenceCandidate modelA =
+                InferenceCandidate.local("model-a", "provider-a", java.util.Set.of("text"));
+        planner.replaceCandidates(List.of(modelZ, modelA));
 
-        assertEquals(List.of("provider-a:model-a", "provider-z:model-z"),
+        assertEquals(List.of(modelA.candidateId(), modelZ.candidateId()),
                 planner.candidates().stream().map(InferenceCandidate::candidateId).toList());
         assertFalse(planner.candidates().stream().anyMatch(candidate -> candidate.modelId().equals("old-model")));
     }
