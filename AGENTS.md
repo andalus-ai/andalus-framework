@@ -109,3 +109,14 @@ Before changing provider/model discovery or inference candidate population, read
 - Evolve catalog-description contracts additively and preserve existing public candidate constructors/serialized representations until a migration plan is approved.
 - Keep catalog discovery optional; exact pinned-model execution must remain possible without a discovered catalog.
 - Keep AQLI optional and provider-agnostic.
+
+
+## Typed provider model descriptor guardrails
+
+- Use `tech.kayys.andalus.inference.catalog.ModelDescriptor` as the additive typed metadata snapshot; do not create a parallel model-description abstraction without an explicit source audit.
+- Empty optional limits, locality, streaming support, and structured-output support mean unknown. Never replace unknown with standard defaults.
+- Preserve exact provider/model identity and reject missing identifiers when adapting legacy `ModelInfo`.
+- Treat `ModelMetadataProvenance` as source/freshness information, not as automatic proof that a declaration is trusted. Consumers must apply policy to provenance.
+- Legacy `ModelInfo` adaptation may copy only its explicit identity, display name, and capability declarations. Do not infer metadata from model names or untyped metadata keys.
+- Keep descriptors immutable snapshots; do not turn them into provider registries or invocation handles.
+- Preserve the legacy `ModelInfo` constructor and provider SPI compatibility.

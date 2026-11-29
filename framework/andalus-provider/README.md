@@ -7,3 +7,34 @@ events, and provider responses.
 Register providers in the model catalog and select them through `ModelRouter`.
 Keep provider credentials and transport configuration in the runtime rather
 than in agent definitions.
+
+
+## Typed model descriptions
+
+The `tech.kayys.andalus.inference.catalog` package provides an additive,
+provider-neutral metadata snapshot:
+
+- `ModelDescriptor` identifies a model by exact provider and model IDs.
+- `ModelLimits` contains only explicitly supplied positive context/output limits.
+- `ModelMetadataProvenance` records the source and observation time, with
+  optional expiry and source reference.
+- `ModelMetadataSource` distinguishes provider declarations, operator
+  configuration, and verified registries.
+
+Unknown limits, deployment location, streaming support, and structured-output
+support are represented by empty `Optional` values. They are not defaulted.
+The legacy `ModelInfo` adapter copies only its explicit identity, display name,
+and capability declarations; it does not infer operational facts from model
+names or arbitrary metadata keys.
+
+Example:
+
+```java
+ModelDescriptor descriptor = ModelDescriptor.fromLegacy(
+    provider.getModelInfo(modelId),
+    clock.instant());
+```
+
+The descriptor is a snapshot, not a provider registry or invocation handle.
+Consumers must apply their own trust policy to provenance before using
+metadata to satisfy hard routing constraints.
