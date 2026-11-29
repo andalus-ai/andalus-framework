@@ -38,3 +38,18 @@ ModelDescriptor descriptor = ModelDescriptor.fromLegacy(
 The descriptor is a snapshot, not a provider registry or invocation handle.
 Consumers must apply their own trust policy to provenance before using
 metadata to satisfy hard routing constraints.
+
+
+## Immutable catalog snapshots
+
+ModelCatalogSnapshot is an immutable value view over descriptors that have
+already been discovered and validated by the runtime composition root. It
+indexes by the composite (providerId, modelId) identity and exposes descriptors
+in stable order. Shared model IDs across providers remain separate;
+findAll(modelId) deliberately returns every match instead of selecting one.
+
+The snapshot defensively copies its input and exposes immutable collections.
+It is not a discovery service or provider registry. Generation assignment,
+atomic publication, provider-level refresh failures, last-known-good retention,
+and stale-data policy remain responsibilities of the runtime that owns
+provider lifecycle. Creating a new snapshot never mutates an existing one.

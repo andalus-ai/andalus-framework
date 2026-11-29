@@ -162,3 +162,21 @@ The catalog is a description/index over the providers already composed by the ru
 - Do not add vendor-specific model-name heuristics.
 - Do not move tenant policy, authorization, budget reservation, or product-specific routing into Framework.
 - Do not make the catalog a prerequisite for exact pinned-model execution.
+
+
+## M2 contract status — immutable snapshot value
+
+The Framework now provides ModelCatalogSnapshot in
+tech.kayys.andalus.inference.catalog. It is a deterministic immutable value
+view over already discovered ModelDescriptor values. It indexes by composite
+provider/model identity, permits a shared model ID across providers, rejects a
+duplicate composite identity, and returns all matches for an ID-only lookup.
+It does not own discovery or refresh lifecycle.
+
+The runtime integration remains outstanding: the existing composition root
+must construct a replacement snapshot from a successful provider refresh and
+publish it atomically. Provider-specific failures must retain that provider's
+last-known-good descriptors while recording that the data is stale; a failed
+initial discovery must not be presented as a successful empty catalog. These
+operational states belong to the runtime catalog manager rather than this
+portable value type.
