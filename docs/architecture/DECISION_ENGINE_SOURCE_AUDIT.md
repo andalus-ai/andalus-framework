@@ -72,3 +72,28 @@ Do not introduce a decision-table engine until existing policy/guardrail/rule ca
 - No AQLI dependency in Framework.
 - No model-generated authorization, secret access or direct tool execution.
 - No claim that this audit establishes build/test health or exhaustively inventories every module.
+
+
+## Additional finding: existing DecisionEngine names are not the proposed model-routing engine
+
+A focused search found two existing interfaces named `DecisionEngine`:
+
+| Existing type | Current semantics | Treatment |
+|---|---|---|
+| `andalus-harness/.../harness/protocol/DecisionEngine.java` with `DefaultDecisionEngine` | Coordinates a `DecisionStrategy` for an agent turn and validates an `AgentDecision` against `DecisionConstraints`; supports an optional fallback strategy | Preserve as the agent-turn decision API. It already has useful deterministic validation and strategy extension points, but its output is an agent action (tool, inference, wait, delegate, complete, etc.), not a federated model-routing decision. Do not silently broaden its contract. |
+| `andalus-knowledge/.../knowledge/reasoning/DecisionEngine.java` | Accepts a knowledge `DecisionRequest` and `KnowledgeContext`, returning a knowledge-domain `Decision` | Preserve as a knowledge/reasoning abstraction. It is not a provider/model router or workflow planner. |
+
+The names overlap conceptually but the contracts have different bounded responsibilities. A future implementation must avoid introducing a third ambiguous public `DecisionEngine` without a package-level ownership decision and migration plan.
+
+The current `andalus-harness` path already supplies `DecisionStrategy`, `DecisionContext`, `DecisionConstraints`, `DecisionValidator`, `DefaultDecisionValidator`, `AgentDecision` and a strategy registry. Its validator checks action/type consistency and tool/delegation constraints. It does not by itself establish provider/model catalog resolution, budget reservation, privacy policy, exact pinned-model identity or execution-graph validation.
+
+### Implementation boundary update
+
+For M1, do not add a parallel generic rules engine or another class named simply `DecisionEngine`. First define the missing seam as two separately named responsibilities:
+
+1. **Model routing/resolution**: deterministic resolution of a caller's AUTO, CAPABILITY, PINNED_MODEL or PREFERRED_MODEL request against a trusted model catalog and operational policy. This belongs in the Andalus runtime control plane, with portable request/result contracts only where shared consumers need them.
+2. **Decision-model proposal SPI**: optional bounded semantic interpretation/decomposition over the existing `InferenceProvider` abstraction. The proposal remains advisory and is validated by deterministic runtime policy.
+
+The existing harness `DecisionEngine` may continue to decide an agent's next action after the runtime has supplied validated context and available capabilities. It should not own provider catalog, pricing, hardware placement or model routing.
+
+Before creating public types, inspect the corresponding runtime call paths and downstream usage. Prefer a small capability/model-resolution contract over a new general-purpose rule framework.
