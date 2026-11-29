@@ -109,9 +109,9 @@ public class DefaultInferencePlanner implements InferencePlanner {
 
         // 1. Deployment mode check
         if (deploymentMode != DeploymentMode.HYBRID) {
-            Optional<Boolean> locality = declared
-                    .flatMap(InferenceCandidateMetadata::local)
-                    .orElseGet(() -> Optional.of(candidate.local()));
+            Optional<Boolean> locality = declared.isPresent()
+                    ? declared.get().local()
+                    : Optional.of(candidate.local());
             if (locality.isEmpty()) {
                 return Optional.of(InferenceCandidateExclusion.of(
                         candidate.candidateId(), "UNKNOWN_DEPLOYMENT_LOCATION",
@@ -143,9 +143,9 @@ public class DefaultInferencePlanner implements InferencePlanner {
 
         // 3. Structured output / streaming checks
         OutputFormat format = requirement.output().format();
-        Optional<Boolean> structured = declared
-                .flatMap(InferenceCandidateMetadata::supportsStructuredOutput)
-                .orElseGet(() -> Optional.of(candidate.limits().supportsStructuredOutput()));
+        Optional<Boolean> structured = declared.isPresent()
+                ? declared.get().supportsStructuredOutput()
+                : Optional.of(candidate.limits().supportsStructuredOutput());
         if (format == OutputFormat.JSON || format == OutputFormat.STRUCTURED) {
             if (structured.isEmpty()) {
                 return Optional.of(InferenceCandidateExclusion.of(
@@ -159,9 +159,9 @@ public class DefaultInferencePlanner implements InferencePlanner {
             }
         }
         if (requirement.output().streaming()) {
-            Optional<Boolean> streaming = declared
-                    .flatMap(InferenceCandidateMetadata::supportsStreaming)
-                    .orElseGet(() -> Optional.of(candidate.limits().supportsStreaming()));
+            Optional<Boolean> streaming = declared.isPresent()
+                    ? declared.get().supportsStreaming()
+                    : Optional.of(candidate.limits().supportsStreaming());
             if (streaming.isEmpty()) {
                 return Optional.of(InferenceCandidateExclusion.of(
                         candidate.candidateId(), "UNKNOWN_STREAMING_SUPPORT",
@@ -177,9 +177,9 @@ public class DefaultInferencePlanner implements InferencePlanner {
         // 4. Context token limit check
         if (requirement.input().estimatedTokens().isPresent()) {
             int estimated = requirement.input().estimatedTokens().get();
-            Optional<Long> maxContext = declared
-                    .flatMap(InferenceCandidateMetadata::maxContextTokens)
-                    .orElseGet(() -> Optional.of(candidate.limits().maxContextTokens()));
+            Optional<Long> maxContext = declared.isPresent()
+                    ? declared.get().maxContextTokens()
+                    : Optional.of(candidate.limits().maxContextTokens());
             if (maxContext.isEmpty()) {
                 return Optional.of(InferenceCandidateExclusion.of(
                         candidate.candidateId(), "UNKNOWN_CONTEXT_LIMIT",
@@ -347,11 +347,9 @@ public class DefaultInferencePlanner implements InferencePlanner {
         Map<String, Object> planMetadata = new HashMap<>();
         planMetadata.put("candidateId", candidate.candidateId());
         planMetadata.put("selectionRationale", rationale);
-        Optional<Boolean> locality = candidate.declaredMetadata()
-                .flatMap(InferenceCandidateMetadata::local);
-        if (candidate.declaredMetadata().isEmpty()) {
-            locality = Optional.of(candidate.local());
-        }
+        Optional<Boolean> locality = candidate.declaredMetadata().isPresent()
+                ? candidate.declaredMetadata().get().local()
+                : Optional.of(candidate.local());
         locality.ifPresent(value -> planMetadata.put("local", value));
 
         return new InferencePlan(
