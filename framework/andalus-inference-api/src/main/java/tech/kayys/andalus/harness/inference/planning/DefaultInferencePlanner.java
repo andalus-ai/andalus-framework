@@ -58,10 +58,42 @@ public class DefaultInferencePlanner implements InferencePlanner {
         this(List.of(), PlanningStrategy.DIRECT, DeploymentMode.HYBRID);
     }
 
-    public void registerCandidate(InferenceCandidate candidate) {
+    public synchronized void registerCandidate(InferenceCandidate candidate) {
         if (candidate != null) {
             candidates.put(candidate.candidateId(), candidate);
         }
+    }
+
+    /**
+     * Atomically replaces the complete candidate population.
+     *
+     * <p>Runtime catalog integrations should use this operation after a new
+     * immutable catalog snapshot is published. Planning observes either the
+     * previous or the next complete population, never a partially refreshed
+     * mixture. Duplicate candidate identities are rejected.</p>
+     *
+     * @param replacement complete candidate population; must not be null
+     */
+    public synchronized void replaceCandidates(Collection<InferenceCandidate> replacement) {
+        Objects.requireNonNull(replacement, "replacement is required");
+        Map<String, InferenceCandidate> next = new java.util.TreeMap<>();
+        for (InferenceCandidate candidate : replacement) {
+            Objects.requireNonNull(candidate, "replacement must not contain null candidates");
+            InferenceCandidate previous = next.putIfAbsent(candidate.candidateId(), candidate);
+            if (previous != null) {
+                throw new IllegalArgumentException(
+                        "Duplicate inference candidate ID: " + candidate.candidateId());
+            }
+        }
+        candidates.clear();
+        candidates.putAll(next);
+    }
+
+    /** Returns a stable immutable view of the currently registered candidates. */
+    public synchronized List<InferenceCandidate> candidates() {
+        return candidates.values().stream()
+                .sorted(Comparator.comparing(InferenceCandidate::candidateId))
+                .toList();
     }
 
     @Override
@@ -76,7 +108,7 @@ public class DefaultInferencePlanner implements InferencePlanner {
             );
         }
 
-        List<InferenceCandidate> allCandidates = new ArrayList<>(candidates.values());
+        List<InferenceCandidate> allCandidates = candidates();
         List<InferenceCandidate> feasibleCandidates = new ArrayList<>();
         List<InferenceCandidateExclusion> exclusions = new ArrayList<>();
 
