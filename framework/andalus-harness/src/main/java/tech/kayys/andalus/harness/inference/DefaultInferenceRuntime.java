@@ -110,9 +110,12 @@ public class DefaultInferenceRuntime implements InferenceRuntime {
         }
 
         InferenceProviderAdapter provider = providerOpt.get();
-        if (!isProviderAllowed(provider)) {
+        ProviderHealthState healthState = providerHealthState(provider);
+        if (!healthPolicy.permits(healthState)) {
             return CompletableFuture.completedFuture(InferenceResult.failed(
-                    InferenceStatus.PROVIDER_UNAVAILABLE, providerHealthFailure(provider)));
+                    InferenceStatus.PROVIDER_UNAVAILABLE,
+                    "Provider '" + provider.providerId() + "' is not eligible under health policy "
+                            + healthPolicy + " (observed state: " + healthState + ")"));
         }
         long maxLatency = plan.constraints().maxLatencyMillis();
 
@@ -142,18 +145,9 @@ public class DefaultInferenceRuntime implements InferenceRuntime {
                         return InferenceResult.failed(InferenceStatus.FAILED, ex.getMessage());
                     });
         } else {
-            executionFuture = executionFuture.exceptionally(ex -> {
-                LOG.log(Level.WARNING, "Inference execution error", ex);
-                return InferenceResult.failed(InferenceStatus.FAILED, ex.getMessage());
-            });
-        }
-
-        return executionFuture;
-    }
-
-    private boolean isProviderAllowed(InferenceProviderAdapter provider) {
+            executionFuture = executionFuture.exceptionally(ex    private ProviderHealthState providerHealthState(InferenceProviderAdapter provider) {
         if (healthPolicy == ProviderHealthPolicy.DISABLED) {
-            return true;
+            return ProviderHealthState.HEALTHY;
         }
         ProviderHealthSnapshot snapshot;
         try {
@@ -162,22 +156,12 @@ public class DefaultInferenceRuntime implements InferenceRuntime {
             LOG.log(Level.WARNING, "Provider health snapshot is unavailable", failure);
             snapshot = null;
         }
-        ProviderHealthState state = snapshot == null
+        return snapshot == null
                 ? ProviderHealthState.UNKNOWN
                 : snapshot.stateAt(provider.providerId(), Instant.now());
-        return healthPolicy.permits(state);
     }
 
-    private String providerHealthFailure(InferenceProviderAdapter provider) {
-        ProviderHealthSnapshot snapshot;
-        try {
-            snapshot = healthSnapshotSupplier.get();
-        } catch (RuntimeException failure) {
-            snapshot = null;
-        }
-        ProviderHealthState state = snapshot == null
-                ? ProviderHealthState.UNKNOWN
-                : snapshot.stateAt(provider.providerId(), Instant.now());
+    : snapshot.stateAt(provider.providerId(), Instant.now());
         return "Provider '" + provider.providerId() + "' is not eligible under health policy "
                 + healthPolicy + " (observed state: " + state + ")";
     }
