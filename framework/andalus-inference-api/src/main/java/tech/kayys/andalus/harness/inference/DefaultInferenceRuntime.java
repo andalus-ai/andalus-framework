@@ -50,6 +50,20 @@ public class DefaultInferenceRuntime implements InferenceRuntime {
         return Optional.ofNullable(providers.get(providerId));
     }
 
+    /**
+     * Unregisters a provider from future dispatches. Requests already dispatched to the
+     * provider are not cancelled; hosts remain responsible for draining it before shutdown.
+     *
+     * @param providerId exact provider identifier
+     * @return the removed adapter, or empty when the identifier is blank or not registered
+     */
+    public Optional<InferenceProviderAdapter> unregisterProvider(String providerId) {
+        if (providerId == null || providerId.isBlank()) {
+            return Optional.empty();
+        }
+        return Optional.ofNullable(providers.remove(providerId));
+    }
+
     @Override
     public CompletionStage<InferenceResult> execute(InferenceRequest request) {
         if (request == null || request.plan() == null || request.input() == null) {
