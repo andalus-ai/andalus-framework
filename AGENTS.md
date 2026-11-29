@@ -47,3 +47,18 @@ This file applies to the entire Andalus Framework repository. Read `DEVELOPMENT_
 - Every module should explain its responsibility, public types, extension points, dependencies, examples and tests.
 - Document thread-safety, lifecycle, nullability, error handling and compatibility expectations for public contracts.
 - In the final change summary, list affected modules, API compatibility impact, tests actually run and any runtime migration required.
+
+
+## Decision architecture
+
+The deterministic-first Decision Engine and optional AI Decision Model are documented in docs/architecture/DECISION_ENGINE.md.
+
+- Deterministic rules, policy, authorization, capability resolution, budget enforcement and routing constraints remain authoritative and usable without an LLM.
+- The optional Decision Model may interpret ambiguous intent and propose a bounded structured plan; its output is untrusted and advisory.
+- Validate proposals for schema, semantics, capability identifiers, modality compatibility, graph validity, policy, authorization and budget before execution.
+- Never let a Decision Model grant tool permissions, modify tenant/security context, bypass budgets, override pinned-model semantics, or supply secrets/executable code.
+- Avoid duplicate contracts: inspect existing orchestration, inference, provider, workflow, governance, security and schema modules before introducing types.
+- Keep portable contracts in framework; deployment bootstrap, secrets references, concrete provider/model adapters, persistence and operational wiring belong in andalus.
+- Do not make DMN or a particular AI model mandatory. Consider DMN as an optional decision-table interchange adapter only when interoperability requires it.
+- Do not select a Decision Model by parameter count alone. Benchmark structured-output adherence, plan validity, capability selection, injection robustness, CPU/GPU latency, memory, throughput and cost.
+- Deterministic fallback or clarification must remain available when model inference is disabled, unavailable, invalid or timed out.

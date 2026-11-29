@@ -589,3 +589,10 @@ Built with ❤️ by [Bhangun](https://github.com/bhangun) at [kayys.tech](https
 
 
 
+
+
+## Decision Engine and optional Decision Model
+
+The framework's deterministic-first decision contracts and architecture guidance are documented in [Decision Engine](docs/architecture/DECISION_ENGINE.md). The existing `andalus-orchestration` module is the initial home for reusable orchestration contracts, subject to overlap review with provider, inference, workflow and governance modules.
+
+The Decision Engine must work without an LLM. An optional Decision Model can propose structured interpretations and plans for ambiguous or complex requests, but policy, authorization, budget enforcement and validation remain deterministic authority. No specific model family, model weights, DMN engine, runtime, or hardware is mandatory.
