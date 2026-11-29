@@ -180,3 +180,27 @@ last-known-good descriptors while recording that the data is stale; a failed
 initial discovery must not be presented as a successful empty catalog. These
 operational states belong to the runtime catalog manager rather than this
 portable value type.
+
+
+## Additional registry and runtime-provider boundary findings
+
+A separate provider API is used by the agent execution path:
+`tech.kayys.andalus.provider.Provider` exposes a provider ID and supported
+modalities, but does not enumerate model IDs or expose per-model metadata.
+The legacy inference-provider bridge described above is a distinct API and
+must not be assumed to be the same registration population.
+
+The existing `DefaultModelRegistry` is a static-seed/in-memory
+`ModelSpec` registry. Its previous lookup path fuzzy-matched model IDs and
+synthesized specifications with guessed provider, capabilities, context,
+pricing, latency, quality and locality. That behavior is unsafe for routing:
+an unknown model could become a plausible candidate without any explicit
+registration. The registry now performs exact, case-sensitive lookup and
+returns empty for unknown IDs. It does not itself discover providers or prove
+that a seed entry is available.
+
+Consequently, runtime catalog integration must not pretend that the current
+`Provider` SPI supplies model descriptors. A future bridge needs an explicit
+model-description source (provider declaration or operator configuration)
+with provenance, or a reviewed additive SPI change. Do not infer the missing
+data from provider IDs, model names, or `supportedModalities()`.
