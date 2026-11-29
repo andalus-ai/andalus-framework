@@ -121,3 +121,13 @@ Before changing provider/model discovery or inference candidate population, read
 - Legacy `ModelInfo` adaptation may copy only its explicit identity, display name, and capability declarations. Do not infer metadata from model names or untyped metadata keys.
 - Keep descriptors immutable snapshots; do not turn them into provider registries or invocation handles.
 - Preserve the legacy `ModelInfo` constructor and provider SPI compatibility.
+
+
+## Immutable model catalog snapshots
+
+- Use ModelCatalogSnapshot as the immutable Framework value view over validated ModelDescriptor instances.
+- Preserve composite (providerId, modelId) identity; shared model IDs across providers are valid and must remain distinguishable.
+- Keep snapshot ordering deterministic and returned collections immutable.
+- Do not put provider instances, discovery, refresh scheduling, atomic publication, stale-data policy, or provider-failure recovery in the Framework snapshot contract; these belong to the runtime composition root.
+- A new snapshot must not mutate or invalidate an already published snapshot or an in-flight inference plan.
+- Never resolve a model ID-only lookup by choosing the first provider; preserve all matches and require an explicit provider when ambiguous.
