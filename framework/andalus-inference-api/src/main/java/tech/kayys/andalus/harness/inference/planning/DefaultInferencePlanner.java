@@ -215,6 +215,21 @@ public class DefaultInferencePlanner implements InferencePlanner {
             );
         }
 
+        if (requestedModel.isPresent() && requestedProvider.isEmpty()) {
+            long matchingProviders = requestedCandidates.stream()
+                    .map(InferenceCandidate::providerId)
+                    .distinct()
+                    .count();
+            if (matchingProviders > 1) {
+                return InferencePlanningResult.failed(
+                        InferencePlanningStatus.PROVIDER_UNAVAILABLE,
+                        "Model '" + requestedModel.get()
+                                + "' is advertised by multiple providers; specify an explicit provider ID",
+                        exclusions
+                );
+            }
+        }
+
         if (requestedModel.isPresent() || requestedProvider.isPresent()) {
             Optional<InferenceCandidate> match = feasible.stream()
                     .filter(candidate -> requestedModel
