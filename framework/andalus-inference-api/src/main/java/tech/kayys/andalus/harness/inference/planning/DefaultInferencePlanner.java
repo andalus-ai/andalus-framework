@@ -109,7 +109,7 @@ public class DefaultInferencePlanner implements InferencePlanner {
         // 1. Deployment mode check
         if (deploymentMode != DeploymentMode.HYBRID) {
             Optional<Boolean> locality = declared
-                    .map(InferenceCandidateMetadata::local)
+                    .flatMap(InferenceCandidateMetadata::local)
                     .orElseGet(() -> Optional.of(candidate.local()));
             if (locality.isEmpty()) {
                 return Optional.of(InferenceCandidateExclusion.of(
@@ -143,7 +143,7 @@ public class DefaultInferencePlanner implements InferencePlanner {
         // 3. Structured output / streaming checks
         OutputFormat format = requirement.output().format();
         Optional<Boolean> structured = declared
-                .map(InferenceCandidateMetadata::supportsStructuredOutput)
+                .flatMap(InferenceCandidateMetadata::supportsStructuredOutput)
                 .orElseGet(() -> Optional.of(candidate.limits().supportsStructuredOutput()));
         if (format == OutputFormat.JSON || format == OutputFormat.STRUCTURED) {
             if (structured.isEmpty()) {
@@ -159,7 +159,7 @@ public class DefaultInferencePlanner implements InferencePlanner {
         }
         if (requirement.output().streaming()) {
             Optional<Boolean> streaming = declared
-                    .map(InferenceCandidateMetadata::supportsStreaming)
+                    .flatMap(InferenceCandidateMetadata::supportsStreaming)
                     .orElseGet(() -> Optional.of(candidate.limits().supportsStreaming()));
             if (streaming.isEmpty()) {
                 return Optional.of(InferenceCandidateExclusion.of(
@@ -177,7 +177,7 @@ public class DefaultInferencePlanner implements InferencePlanner {
         if (requirement.input().estimatedTokens().isPresent()) {
             int estimated = requirement.input().estimatedTokens().get();
             Optional<Long> maxContext = declared
-                    .map(InferenceCandidateMetadata::maxContextTokens)
+                    .flatMap(InferenceCandidateMetadata::maxContextTokens)
                     .orElseGet(() -> Optional.of(candidate.limits().maxContextTokens()));
             if (maxContext.isEmpty()) {
                 return Optional.of(InferenceCandidateExclusion.of(
