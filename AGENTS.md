@@ -101,6 +101,9 @@ Before changing provider/model discovery or inference candidate population, read
 - Reuse the existing `InferenceProvider`, `AndalusInferenceProviderAdapter`, `InferenceProviderAdapter` and CDI composition root; do not introduce a second invocation SPI or provider registry.
 - Distinguish provider invocation composition from model catalog construction. The existing Quarkus producer composes execution adapters; it does not currently populate planner candidates.
 - Preserve unknown model metadata explicitly. Never infer context limits, output limits, locality, cost, modalities, embedding-space identity, streaming, or structured-output support from model names or generic defaults.
+- Catalog-derived `InferenceCandidate` values must carry `InferenceCandidateMetadata`; empty optional fields remain unknown and hard feasibility constraints must exclude them with explicit diagnostic reasons.
+- Keep the legacy eight-argument `InferenceCandidate` constructor source-compatible. Its historical defaults apply only to legacy callers; planner checks for catalog-derived candidates must use declared metadata, never compatibility fallback fields.
+- Apply unknown-aware behavior consistently in both `andalus-inference-api` and the `andalus-harness` compatibility copy; test context limits, locality, structured output and streaming in both modules.
 - Require known locality for both LOCAL_ONLY and CLOUD_ONLY constraints; unknown is not equivalent to remote or local.
 - Require trusted, provenance-aware declarations for hard capability and limit constraints.
 - Evolve catalog-description contracts additively and preserve existing public candidate constructors/serialized representations until a migration plan is approved.
