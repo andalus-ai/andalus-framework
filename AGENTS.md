@@ -31,6 +31,7 @@ This file applies to the entire Andalus Framework repository. Read `DEVELOPMENT_
 - Use `./mvnw` for builds.
 - Keep dependency versions centralized in parent dependency management.
 - Keep dependencies minimal and API modules especially lightweight.
+- Do not add infrastructure dependencies to a contract module merely to simplify one implementation.
 
 ## Tests and compatibility
 
@@ -60,6 +61,19 @@ The deterministic-first Decision Engine and optional AI Decision Model are docum
 - Do not make DMN or a particular AI model mandatory. Consider DMN as an optional decision-table interchange adapter only when interoperability requires it.
 - Do not select a Decision Model by parameter count alone. Benchmark structured-output adherence, plan validity, capability selection, injection robustness, CPU/GPU latency, memory, throughput and cost.
 - Deterministic fallback or clarification must remain available when model inference is disabled, unavailable, invalid or timed out.
+
+## Decision Engine source-audit guardrails
+
+Before adding decision/orchestration APIs, read `docs/architecture/DECISION_ENGINE.md` and `docs/architecture/DECISION_ENGINE_SOURCE_AUDIT.md`.
+
+- Reuse the existing ExecutionGraph/ExecutionNode/ExecutionEdge and WorkflowEngine; do not add a parallel PlanGraph or workflow engine.
+- Keep capability routing, model routing and agent routing as distinct responsibilities.
+- Reuse CapabilityRegistry/CapabilityRouter for capability selection; do not create another capability catalog.
+- Reuse InferenceProvider for model invocation; a DecisionModel SPI, if needed, is a narrow semantic adapter, not a second inference-provider abstraction.
+- Reuse PolicyAuthorizationService for authorization, but do not confuse authorization with budget reservation/pricing or provider/model governance.
+- Address InferenceService's non-exact prefix resolution through a compatibility-aware model resolver; never silently substitute a pinned model.
+- Inventory existing policy, guardrail, workflow and inference contracts before introducing decision tables or a new rules engine. DMN remains optional.
+- Add deterministic-only tests before optional model-assisted behavior.
 
 ## Existing DecisionEngine API ownership
 
@@ -117,6 +131,7 @@ Before changing provider/model discovery or inference candidate population, read
 - `DefaultModelRegistry` lookup is exact and case-sensitive after surrounding whitespace is removed from identifiers.
 - Unknown model IDs must return empty; never fuzzy-match, infer a provider, or synthesize operational metadata from model-name patterns.
 - Register aliases and model specifications explicitly. Static seed entries are configuration, not runtime provider availability or verified metadata.
+- Keep provider discovery, health, refresh and last-known-good lifecycle in the runtime composition root.
 
 ## Model descriptor source SPI
 
