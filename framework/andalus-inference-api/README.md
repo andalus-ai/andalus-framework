@@ -72,7 +72,7 @@ Provider health is a time-bounded operational observation, separate from model c
 - `ProviderHealthObservation` records an exact provider ID, state (`HEALTHY`, `DEGRADED`, `UNAVAILABLE`, or `UNKNOWN`), observation time, expiry, and an optional non-sensitive reason code.
 - `ProviderHealthSnapshot` is an immutable map of observations. Missing, future-dated, and expired observations resolve to `UNKNOWN`.
 - `ProviderHealthPolicy.DISABLED` preserves legacy behavior. `REQUIRE_KNOWN` requires a fresh observation and permits `HEALTHY` or `DEGRADED`; `REQUIRE_HEALTHY` permits only a fresh `HEALTHY` observation.
-- The planner captures one snapshot and one evaluation instant per planning operation. Unhealthy candidates are excluded before deterministic/adaptive ranking; a pinned unhealthy target fails as provider-unavailable and is never replaced.
+- The planner captures one snapshot and one evaluation instant per planning operation. Unhealthy candidates are excluded before deterministic/adaptive ranking; adaptive ranking prefers healthy providers over degraded providers before comparing latency/cost. A pinned unhealthy target fails as provider-unavailable and is never replaced.
 - The runtime rechecks health at dispatch, because health may change after a plan was created. Health enforcement never changes the plan's exact provider identity.
 - The runtime accepts a `Supplier<ProviderHealthSnapshot>` so the host can atomically publish new immutable observations without adding a scheduler, probe client, provider registry, or infrastructure dependency to this module.
 
