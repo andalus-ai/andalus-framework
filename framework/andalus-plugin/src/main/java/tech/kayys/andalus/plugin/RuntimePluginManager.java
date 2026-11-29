@@ -1,5 +1,6 @@
 package tech.kayys.andalus.plugin;
 
+import tech.kayys.andalus.spi.plugin.MutablePluginRegistry;
 import tech.kayys.andalus.spi.plugin.Plugin;
 import tech.kayys.andalus.spi.plugin.PluginLifecycleManager;
 import tech.kayys.andalus.spi.plugin.PluginRegistry;
@@ -17,7 +18,7 @@ import java.util.concurrent.ConcurrentMap;
 public final class RuntimePluginManager {
 
     private final RuntimePluginLoader loader;
-    private final PluginRegistry registry;
+    private final MutablePluginRegistry registry;
     private final PluginLifecycleManager lifecycleManager;
 
     private final ConcurrentMap<String, RuntimePluginHandle> handles =
@@ -29,7 +30,12 @@ public final class RuntimePluginManager {
             PluginLifecycleManager lifecycleManager) {
 
         this.loader = Objects.requireNonNull(loader, "loader cannot be null");
-        this.registry = Objects.requireNonNull(registry, "registry cannot be null");
+        PluginRegistry requiredRegistry = Objects.requireNonNull(registry, "registry cannot be null");
+        if (!(requiredRegistry instanceof MutablePluginRegistry mutableRegistry)) {
+            throw new IllegalArgumentException(
+                    "RuntimePluginManager requires a MutablePluginRegistry for installation");
+        }
+        this.registry = mutableRegistry;
         this.lifecycleManager = Objects.requireNonNull(lifecycleManager, "lifecycleManager cannot be null");
     }
 
@@ -44,13 +50,15 @@ public final class RuntimePluginManager {
         }
 
         try {
-            if (registry instanceof DefaultPluginRegistry defaultRegistry) {
-                defaultRegistry.register(plugin);
-            }
+            registry.register(plugin);
             return plugin;
-        } catch (Exception e) {
+        } catch (RuntimeException e) {
             handles.remove(plugin.id(), handle);
-            handle.close();
+            try {
+                handle.close();
+            } catch (Exception closeFailure) {
+                e.addSuppressed(closeFailure);
+            }
             throw e;
         }
     }
@@ -67,13 +75,7 @@ public final class RuntimePluginManager {
 
     public void uninstall(String pluginId) throws Exception {
         RuntimePluginHandle handle = requireHandle(pluginId);
-
-        try {
-            lifecycleManager.disablePlugin(pluginId);
-        } catch (Exception ignored) {
-            // best-effort stop before removal
-        }
-
+        lifecycleManager.disablePlugin(pluginId);
         registry.unregister(pluginId);
         handles.remove(pluginId, handle);
         handle.close();
@@ -83,7 +85,6 @@ public final class RuntimePluginManager {
         if (pluginId == null || pluginId.isBlank()) {
             return Optional.empty();
         }
-
         return Optional.ofNullable(handles.get(pluginId));
     }
 
@@ -91,12 +92,10 @@ public final class RuntimePluginManager {
         if (pluginId == null || pluginId.isBlank()) {
             throw new IllegalArgumentException("pluginId cannot be null or blank");
         }
-
         RuntimePluginHandle handle = handles.get(pluginId);
         if (handle == null) {
             throw new IllegalStateException("Runtime plugin is not installed: " + pluginId);
         }
-
         return handle;
     }
 }
