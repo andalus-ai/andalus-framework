@@ -49,6 +49,16 @@ public record InferenceCandidate(
     }
 
     /**
+     * Builds a collision-free, stable candidate identity from the exact
+     * provider/model tuple. Length-prefixing avoids delimiter ambiguity.
+     */
+    public static String candidateIdFor(String providerId, String modelId) {
+        Objects.requireNonNull(providerId, "providerId is required");
+        Objects.requireNonNull(modelId, "modelId is required");
+        return providerId.length() + ":" + providerId + modelId.length() + ":" + modelId;
+    }
+
+    /**
      * Creates a candidate from explicit provider/model declarations. The legacy
      * fields retain compatibility defaults, but planner feasibility must use
      * {@code declaredMetadata()} whenever it is present.
@@ -61,7 +71,7 @@ public record InferenceCandidate(
     ) {
         Objects.requireNonNull(declaredMetadata, "declaredMetadata is required");
         return new InferenceCandidate(
-                providerId + ":" + modelId,
+                candidateIdFor(providerId, modelId),
                 modelId,
                 providerId,
                 declaredMetadata.local().orElse(false),
@@ -75,13 +85,13 @@ public record InferenceCandidate(
 
     public static InferenceCandidate local(String modelId, String providerId, Set<String> capabilities) {
         return new InferenceCandidate(
-                providerId + ":" + modelId, modelId, providerId, true, capabilities,
+                candidateIdFor(providerId, modelId), modelId, providerId, true, capabilities,
                 InferenceCandidateLimits.standard(8192, 2048), InferenceCandidateTelemetry.empty(), Map.of());
     }
 
     public static InferenceCandidate cloud(String modelId, String providerId, Set<String> capabilities) {
         return new InferenceCandidate(
-                providerId + ":" + modelId, modelId, providerId, false, capabilities,
+                candidateIdFor(providerId, modelId), modelId, providerId, false, capabilities,
                 InferenceCandidateLimits.standard(16384, 4096), InferenceCandidateTelemetry.empty(), Map.of());
     }
 }
