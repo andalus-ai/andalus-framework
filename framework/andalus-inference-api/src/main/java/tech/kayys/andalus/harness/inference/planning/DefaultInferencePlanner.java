@@ -6,6 +6,7 @@ import tech.kayys.andalus.harness.inference.OutputFormat;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -343,6 +344,16 @@ public class DefaultInferencePlanner implements InferencePlanner {
             String strategy,
             String rationale
     ) {
+        Map<String, Object> planMetadata = new HashMap<>();
+        planMetadata.put("candidateId", candidate.candidateId());
+        planMetadata.put("selectionRationale", rationale);
+        Optional<Boolean> locality = candidate.declaredMetadata()
+                .flatMap(InferenceCandidateMetadata::local);
+        if (candidate.declaredMetadata().isEmpty()) {
+            locality = Optional.of(candidate.local());
+        }
+        locality.ifPresent(value -> planMetadata.put("local", value));
+
         return new InferencePlan(
                 UUID.randomUUID().toString(),
                 "",
@@ -351,11 +362,7 @@ public class DefaultInferencePlanner implements InferencePlanner {
                 candidate.capabilities(),
                 requirement.constraints(),
                 strategy,
-                Map.of(
-                        "candidateId", candidate.candidateId(),
-                        "local", candidate.local(),
-                        "selectionRationale", rationale
-                )
+                Map.copyOf(planMetadata)
         );
     }
 
