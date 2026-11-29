@@ -1155,3 +1155,49 @@ M0 remains **in progress**. The current source map now distinguishes historical 
 - Add or run pause/resume/cancellation race and process-restart tests.
 - Establish reproducible green Framework and Runtime CI baselines.
 - Approve the smallest M1 change set only after these evidence gaps are closed.
+
+
+## 27. End-to-end governed workspace tool integration
+
+This section records the next verification layer for the identity-based workspace resolver and the three first-party read-only workspace tools. It does not change Andalus's neutral runtime boundary: built-in tools remain an optional composition module, and applications remain responsible for tenant/principal-to-workspace mapping.
+
+### Integration-test composition
+
+The Runtime repository adds `andalus-builtin-tools` as a **test-scoped** dependency of `andalus-runtime-core`. This lets the Quarkus integration test exercise the actual CDI beans without making the core runtime depend on the optional built-in catalog at production runtime.
+
+`WorkspaceToolRuntimeIntegrationTest` uses Quarkus CDI to verify:
+
+- CDI discovers `workspace.list`, `workspace.read`, and `workspace.search`.
+- `AgentExecutionService` invokes the application-owned `WorkspaceResolver` with the authenticated tenant, principal, and agent identity.
+- A matching identity receives the canonical workspace root; a mismatched tenant receives no workspace mapping.
+- `DefaultAgentToolExecutor` dispatches the read through the governed `Tool` path and passes tenant, user, agent, roles, permissions, execution ID, and correlation ID to the policy evaluator.
+- The successful tool call is recorded in the execution event ledger.
+- A missing workspace mapping produces a `DENIED` tool result; it does not expose files from another tenant's workspace.
+- A pre-cancelled invocation is rejected before policy evaluation or tool execution.
+
+The resolver and policy probe are test-only CDI beans. They do not establish a default production workspace policy or grant any workspace access in deployed applications.
+
+### Audit outcome semantics correction
+
+The integration path exposed an audit classification defect: `DefaultAgentToolExecutor` treated every `ToolCompleted` result as `TOOL_EXECUTED`, including a tool result whose status was `DENIED`. The executor now records denied tool results as `TOOL_DENIED`, successful results as `TOOL_EXECUTED`, and other unsuccessful results as `TOOL_FAILED`. Policy-level denials also use `TOOL_DENIED`. Result caching is restricted to successful tool results.
+
+### Runtime commits
+
+- `020e8df` — add the optional built-in tool module to the runtime-core test classpath only.
+- `1ad646b` — test-only tenant/principal/agent workspace resolver.
+- `d1d08b0` — test-only policy context probe.
+- `c07496a` — Quarkus CDI end-to-end integration tests.
+- `5b0cb0f` — distinguish denied tool results from successful execution in audit events and cache only successful results.
+- `14fabfc`, `8b035d8` — assert denial audit outcome and cancellation short-circuit.
+
+### Verification status
+
+The source and tests are committed, but this section is not evidence of a passing build. The current Runtime branch has concurrent model-orchestration changes and the relevant GitHub Actions runs must complete against the resulting branch head. No local Maven build was run for this section. If the Quarkus test reveals missing CDI beans or test-runtime composition problems, fix those before expanding workspace capabilities.
+
+### Security boundary retained
+
+- No workspace root is accepted from tool arguments, prompts, or general caller attributes.
+- Only the application-owned resolver can provide the workspace path.
+- The workspace path is canonicalized and must resolve to an existing directory.
+- The test resolver intentionally grants one exact tenant/principal/agent tuple; production mapping remains application-owned.
+- Workspace tools remain read-only and bounded. This work does not authorize writes, shell commands, process execution, or arbitrary host filesystem access.
