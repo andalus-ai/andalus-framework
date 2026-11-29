@@ -92,6 +92,7 @@ Before adding decision/orchestration APIs, read docs/architecture/DECISION_ENGIN
 - Reuse `andalus-inference-api`'s `InferencePlanner`, `DefaultInferencePlanner`, `InferenceRequirement`, `InferenceCandidate`, `InferencePlan` and `DefaultInferenceRuntime` before adding another model-selection abstraction.
 - In `DIRECT` planning, requested model and provider IDs are exact hard constraints. Never treat a provider pin as a preference or silently substitute another provider.
 - When no explicit target is supplied, candidate selection must be deterministic and independent of concurrent registry iteration order.
+- `andalus-harness` and `andalus-inference-api` currently carry parallel inference-planner/runtime implementations for compatibility; keep provider-pin, ambiguity, deterministic-selection, and failure semantics aligned, and run the relevant tests in both modules when changing either copy.
 - Keep adaptive optimization separate from feasibility checks; missing telemetry is unknown, not a zero-cost/zero-latency claim.
 - Runtime adapters are responsible for populating candidate metadata from trusted provider/model registrations and enforcing deployment policy, privacy, budgets and resource constraints before dispatch.
 - Preserve the provider-neutral, JDK-only dependency boundary of `andalus-inference-api`.
