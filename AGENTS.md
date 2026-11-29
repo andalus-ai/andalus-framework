@@ -85,3 +85,13 @@ Before adding decision/orchestration APIs, read docs/architecture/DECISION_ENGIN
 - Do not add another unqualified `DecisionEngine` or merge model routing into either existing API.
 - Name new seams explicitly: model resolution/routing, optional Decision Model proposal, agent-turn decision, and knowledge reasoning.
 - Policy-aware provider/model routing and deployment integrations belong in the Andalus runtime; add portable Framework contracts only when shared by multiple consumers.
+
+
+## Inference planning implementation guardrails
+
+- Reuse `andalus-inference-api`'s `InferencePlanner`, `DefaultInferencePlanner`, `InferenceRequirement`, `InferenceCandidate`, `InferencePlan` and `DefaultInferenceRuntime` before adding another model-selection abstraction.
+- In `DIRECT` planning, requested model and provider IDs are exact hard constraints. Never treat a provider pin as a preference or silently substitute another provider.
+- When no explicit target is supplied, candidate selection must be deterministic and independent of concurrent registry iteration order.
+- Keep adaptive optimization separate from feasibility checks; missing telemetry is unknown, not a zero-cost/zero-latency claim.
+- Runtime adapters are responsible for populating candidate metadata from trusted provider/model registrations and enforcing deployment policy, privacy, budgets and resource constraints before dispatch.
+- Preserve the provider-neutral, JDK-only dependency boundary of `andalus-inference-api`.
