@@ -348,4 +348,28 @@ class InferencePlannerTest {
         assertThat(firstPlan.providerId()).isEqualTo(secondPlan.providerId());
     }
 
+
+
+    @Test
+    void directStrategy_withAmbiguousModelAcrossProviders_requiresExplicitProvider() {
+        planner.registerCandidate(InferenceCandidate.local("shared-model", "provider-a", Set.of("text-generation")));
+        planner.registerCandidate(InferenceCandidate.local("shared-model", "provider-b", Set.of("text-generation")));
+
+        InferenceRequirement req = new InferenceRequirement(
+                InferenceTask.GENERATION,
+                Set.of("text-generation"),
+                Optional.of("shared-model"),
+                Optional.empty(),
+                InferenceInputRequirements.empty(),
+                InferenceOutputRequirements.text(),
+                InferenceConstraints.defaults(),
+                Map.of()
+        );
+
+        InferencePlanningResult result = planner.plan(req).toCompletableFuture().join();
+
+        assertThat(result.isSuccess()).isFalse();
+        assertThat(result.status()).isEqualTo(InferencePlanningStatus.PROVIDER_UNAVAILABLE);
+    }
+
 }
