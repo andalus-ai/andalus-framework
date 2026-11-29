@@ -96,3 +96,16 @@ Before adding decision/orchestration APIs, read docs/architecture/DECISION_ENGIN
 - Runtime adapters are responsible for populating candidate metadata from trusted provider/model registrations and enforcing deployment policy, privacy, budgets and resource constraints before dispatch.
 - Preserve the provider-neutral, JDK-only dependency boundary of `andalus-inference-api`.
 - `andalus-harness` currently contains compatibility copies of inference runtime classes that overlap `andalus-inference-api`; keep provider-resolution semantics aligned in both modules and do not reintroduce fallback for an explicitly pinned provider.
+
+## Model catalog and provider bridge guardrails
+
+Before changing provider/model discovery or inference candidate population, read `docs/architecture/MODEL_CATALOG_BRIDGE_SOURCE_AUDIT.md`.
+
+- Reuse the existing `InferenceProvider`, `AndalusInferenceProviderAdapter`, `InferenceProviderAdapter` and CDI composition root; do not introduce a second invocation SPI or provider registry.
+- Distinguish provider invocation composition from model catalog construction. The existing Quarkus producer composes execution adapters; it does not currently populate planner candidates.
+- Preserve unknown model metadata explicitly. Never infer context limits, output limits, locality, cost, modalities, embedding-space identity, streaming, or structured-output support from model names or generic defaults.
+- Require known locality for both LOCAL_ONLY and CLOUD_ONLY constraints; unknown is not equivalent to remote or local.
+- Require trusted, provenance-aware declarations for hard capability and limit constraints.
+- Evolve catalog-description contracts additively and preserve existing public candidate constructors/serialized representations until a migration plan is approved.
+- Keep catalog discovery optional; exact pinned-model execution must remain possible without a discovered catalog.
+- Keep AQLI optional and provider-agnostic.
