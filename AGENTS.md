@@ -76,3 +76,12 @@ Before adding decision/orchestration APIs, read docs/architecture/DECISION_ENGIN
 - Address InferenceService's non-exact prefix resolution through a compatibility-aware model resolver; never silently substitute a pinned model.
 - Inventory existing policy, guardrail, workflow and inference contracts before introducing decision tables or a new rules engine. DMN remains optional.
 - Add deterministic-only tests before optional model-assisted behavior.
+
+
+## Existing DecisionEngine API ownership
+
+- `andalus-harness` already defines an agent-turn `DecisionEngine` over `DecisionStrategy`/`AgentDecision`; preserve its action-selection semantics.
+- `andalus-knowledge` already defines a knowledge-reasoning `DecisionEngine`; preserve its knowledge-domain semantics.
+- Do not add another unqualified `DecisionEngine` or merge model routing into either existing API.
+- Name new seams explicitly: model resolution/routing, optional Decision Model proposal, agent-turn decision, and knowledge reasoning.
+- Policy-aware provider/model routing and deployment integrations belong in the Andalus runtime; add portable Framework contracts only when shared by multiple consumers.
