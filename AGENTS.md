@@ -95,3 +95,4 @@ Before adding decision/orchestration APIs, read docs/architecture/DECISION_ENGIN
 - Keep adaptive optimization separate from feasibility checks; missing telemetry is unknown, not a zero-cost/zero-latency claim.
 - Runtime adapters are responsible for populating candidate metadata from trusted provider/model registrations and enforcing deployment policy, privacy, budgets and resource constraints before dispatch.
 - Preserve the provider-neutral, JDK-only dependency boundary of `andalus-inference-api`.
+- `andalus-harness` currently contains compatibility copies of inference runtime classes that overlap `andalus-inference-api`; keep provider-resolution semantics aligned in both modules and do not reintroduce fallback for an explicitly pinned provider.
