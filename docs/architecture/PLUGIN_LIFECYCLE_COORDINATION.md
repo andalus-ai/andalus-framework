@@ -48,8 +48,8 @@ sequenceDiagram
 
 ## Failure and disable semantics
 
-- If plugin startup fails, no capability registration is attempted for the requested plugin.
 - Enabling a plugin may activate its dependency closure; the coordinator publishes capabilities for every plugin that is ACTIVE after the transition, not only the requested root.
+- If a later plugin in the activation order fails after dependencies have started, capabilities for the dependencies that remain ACTIVE are still published; a failed publication triggers rollback and cleanup.
 - If capability registration fails after startup, the coordinator attempts to stop
   the plugin. A rollback failure is attached to the original registration failure
   as a suppressed exception.
