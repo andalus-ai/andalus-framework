@@ -136,6 +136,9 @@ jobs:
       - name: Check packaged inference compatibility classes
         run: python3 scripts/check-inference-artifact-compatibility.py
 
+      - name: Check checkpoint contract artifact ownership
+        run: python3 scripts/check-checkpoint-artifact-compatibility.py
+
       - name: Capture first-party dependency graph (report-only)
         if: always()
         continue-on-error: true
