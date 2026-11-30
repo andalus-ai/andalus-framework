@@ -42,22 +42,38 @@ public final class PluginLifecycleCoordinator implements PluginLifecycleManager 
         withPluginLock(id, () -> {
             List<Plugin> candidates = plugins.getPlugins();
             requirePlugin(id);
-            delegate.enablePlugin(id);
+            Exception lifecycleFailure = null;
+            try {
+                delegate.enablePlugin(id);
+            } catch (Exception startupFailure) {
+                lifecycleFailure = startupFailure;
+            }
 
             try {
+                // A lifecycle manager may leave already-started dependencies ACTIVE
+                // when a later plugin in the activation order fails. Publish those
+                // successfully started providers before returning the startup error.
                 publishCapabilitiesForActivePlugins(candidates);
             } catch (Exception publicationFailure) {
+                if (lifecycleFailure == null) {
+                    lifecycleFailure = publicationFailure;
+                } else {
+                    lifecycleFailure.addSuppressed(publicationFailure);
+                }
                 try {
                     delegate.disablePlugin(id);
                 } catch (Exception rollbackFailure) {
-                    publicationFailure.addSuppressed(rollbackFailure);
+                    lifecycleFailure.addSuppressed(rollbackFailure);
                 }
                 try {
                     withdrawCapabilitiesForStoppedPlugins(candidates);
                 } catch (Exception cleanupFailure) {
-                    publicationFailure.addSuppressed(cleanupFailure);
+                    lifecycleFailure.addSuppressed(cleanupFailure);
                 }
-                throw publicationFailure;
+            }
+
+            if (lifecycleFailure != null) {
+                throw lifecycleFailure;
             }
         });
     }
