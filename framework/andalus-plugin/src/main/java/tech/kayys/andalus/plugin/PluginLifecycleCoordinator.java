@@ -40,23 +40,24 @@ public final class PluginLifecycleCoordinator implements PluginLifecycleManager 
     @Override
     public void enablePlugin(String id) throws Exception {
         withPluginLock(id, () -> {
-            Plugin plugin = requirePlugin(id);
+            List<Plugin> candidates = plugins.getPlugins();
+            requirePlugin(id);
             delegate.enablePlugin(id);
 
-            if (publishedProviders.contains(id)) {
-                return;
-            }
-
             try {
-                capabilities.register(plugin);
-                publishedProviders.add(id);
-            } catch (RuntimeException registrationFailure) {
+                publishCapabilitiesForActivePlugins(candidates);
+            } catch (Exception publicationFailure) {
                 try {
                     delegate.disablePlugin(id);
                 } catch (Exception rollbackFailure) {
-                    registrationFailure.addSuppressed(rollbackFailure);
+                    publicationFailure.addSuppressed(rollbackFailure);
                 }
-                throw registrationFailure;
+                try {
+                    withdrawCapabilitiesForStoppedPlugins(candidates);
+                } catch (Exception cleanupFailure) {
+                    publicationFailure.addSuppressed(cleanupFailure);
+                }
+                throw publicationFailure;
             }
         });
     }
@@ -84,6 +85,22 @@ public final class PluginLifecycleCoordinator implements PluginLifecycleManager 
     @Override
     public PluginState getPluginState(String id) throws Exception {
         return delegate.getPluginState(id);
+    }
+
+    /**
+     * Enabling a plugin may also activate its dependencies. Publish every plugin
+     * that is active after the transition, not only the requested plugin.
+     */
+    private void publishCapabilitiesForActivePlugins(List<Plugin> candidates) throws Exception {
+        for (Plugin candidate : candidates) {
+            String providerId = candidate.id();
+            if (publishedProviders.contains(providerId)
+                    || delegate.getPluginState(providerId) != PluginState.ACTIVE) {
+                continue;
+            }
+            capabilities.register(candidate);
+            publishedProviders.add(providerId);
+        }
     }
 
     /**
