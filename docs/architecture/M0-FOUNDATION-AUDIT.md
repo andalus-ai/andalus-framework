@@ -51,6 +51,14 @@ A source-level inspection of `framework/andalus-runtime-spi` found that the modu
 
 This is not automatically a defect: dependency-free reference implementations and in-memory adapters can be useful beside their contracts. The issue is the mismatch between the module's stated role and its actual contents, which obscures whether the artifact is a pure SPI, a contract-plus-defaults module, or a runtime support library.
 
+A deeper consumer/overlap pass adds two important qualifications:
+
+- The module contains **139 Java source files** under `src/main/java`, so this is not a tiny collection of accidental helper classes. The package surface spans execution, context planning, event ledgers, governance, approvals, audit, quotas, turn state and tool routing.
+- Runtime Core declares a direct compile dependency on `andalus-runtime-spi`. The existing execution-recovery map documents a concrete consumer of the legacy Runtime-SPI `CheckpointStore` carrying `AgentContext`; this is a real dependency that cannot be removed by simply changing the POM description.
+- The same simple class name `InMemoryApprovalStore` appears in both `andalus-runtime-spi` and `andalus-execution-api`, but the contracts are **not equivalent**. Runtime-SPI approval is bound to a `ToolInvocation` and tenant/user/agent/execution/correlation identity, with create/get/update/delete semantics. Execution API approval is a human-interaction request with run ID, reason, capability and context, plus a separate `ApprovalDecision`; its store supports save/find/decide/decision. Treat these as separate approval domains unless a future product-level interaction model explicitly unifies them. Do not deduplicate by class name.
+- A targeted source search also found the Framework execution API's separate `AgentInteractionService` constructing its own `InMemoryApprovalStore`. This demonstrates two independently owned in-memory stores, not duplicate bytecode or a same-FQN collision.
+
+**Updated conclusion:** the confirmed problem is the POM's inaccurate "no implementations" claim and a broad artifact boundary—not evidence that every default implementation is misplaced. Some types are legitimate dependency-light reference implementations; others may be runtime composition conveniences. Keep them in place until ownership, consumer, and compatibility maps are complete.
 **Required action:** inventory each public type by role (contract/value type, default implementation, in-memory/test adapter), identify Framework and Runtime consumers, and only then decide whether implementations should move to a separate artifact. Do not relocate classes or change artifact contents before checking package/binary compatibility and downstream dependencies. Update the POM/module description to accurately describe the current responsibility once the inventory is reviewed.
 
 ### 2.3 Important precision
