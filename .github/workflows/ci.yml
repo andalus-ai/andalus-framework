@@ -136,6 +136,11 @@ jobs:
       - name: Check packaged inference compatibility classes
         run: python3 scripts/check-inference-artifact-compatibility.py
 
+      - name: Capture first-party dependency graph (report-only)
+        if: always()
+        continue-on-error: true
+        run: python3 scripts/dependency-graph-report.py --output-dir governance-reports
+
       # Report-only dependency baseline. This captures the resolved reactor graph
       # after the normal CI bootstrap/build; it does not change dependency resolution
       # or fail CI while the M0 baseline is being established.

@@ -164,3 +164,12 @@ A first-pass inventory is maintained in `docs/governance/api-surface-inventory.j
 CI runs `scripts/verify-api-surface-inventory.py` to ensure each listed module remains declared in the designated Maven reactor and its artifactId still matches the module POM. This catches inventory drift; it does not detect binary or source incompatibility.
 
 There are currently no published GitHub Releases to serve as a trustworthy prior-version API baseline. Therefore Revapi/japicmp comparison remains deferred until a reviewed baseline artifact and package-level public API inventory exist. Keep compatibility reporting non-blocking until then.
+
+
+## Dependency ownership review
+
+The initial evidence-based ownership review is maintained in docs/governance/DEPENDENCY_OWNERSHIP_REVIEW.md. CI also attempts to generate a direct first-party Maven dependency graph in governance-reports/first-party-dependency-graph.json and .md.
+
+This graph is report-only. It scans first-party Maven POMs and identifies direct dependencies between artifacts in this repository. It does not expand Maven properties, parent dependency management, or transitive resolution. Review it alongside the Maven dependency-tree artifact. It is not a substitute for the resolved graph or an SBOM.
+
+The first review identifies andalus-runtime-spi and andalus-spi as contract-boundary candidates requiring deeper review: their current production dependencies are broader than their names/descriptions may imply. This is an investigation item, not a claim that the dependencies are invalid.
