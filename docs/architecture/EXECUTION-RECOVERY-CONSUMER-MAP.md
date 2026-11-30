@@ -87,20 +87,18 @@ The ReAct bridge is configured before the agent is built. It is invoked at model
 
 ### 3.3 Live Runtime resume path
 
-The current `AgentExecutionService.resume(executionId)` does this:
+The current `AgentExecutionService.resume(executionId, caller)` does this:
 
-1. Calls the Framework Runtime-SPI `checkpointStore.load(executionId)`.
-2. Fails with `IllegalArgumentException` if no AgentContext is found.
-3. Constructs a new `DefaultAgentExecution` using that loaded AgentContext.
-4. Resolves the Runtime `ExecutionCheckpointStore` separately.
-5. Calls `execution.resume()` and returns the execution.
+1. Resolves the Runtime `ExecutionCheckpointStore` and loads the latest lifecycle checkpoint when a store is available.
+2. Uses that checkpoint's `context()` as the restored `AgentContext` when present.
+3. Falls back to the Framework Runtime-SPI `CheckpointStore.load(executionId)` only when no Runtime lifecycle checkpoint exists.
+4. Uses lifecycle checkpoint metadata to verify tenant, user, agent and principal identity. The legacy context-only fallback has no equivalent metadata and remains restricted by the existing anonymous compatibility rule.
+5. Constructs a new `DefaultAgentExecution`; its constructor hydrates status from the Runtime checkpoint when present.
+6. Calls `execution.resume()` and returns the reconstructed execution.
 
-The `DefaultAgentExecution` constructor loads the latest Runtime `ExecutionCheckpoint` if present and copies only its status into the in-memory state store. It does not use that record's `context()` as the resumed AgentContext. Thus:
+Thus, current context restoration is lifecycle-checkpoint-first, with the Framework Runtime-SPI store retained as a compatibility fallback. The two stores can still disagree because they are written sequentially and have no cross-store reconciliation transaction.
 
-- Context restoration is anchored on the legacy Framework Runtime-SPI store.
-- Lifecycle status hydration is anchored on the Runtime-local store when a record exists.
-- The two paths can disagree without a reconciliation check.
-- The inspected `resume()` method changes PAUSED to RUNNING; it does not itself restart the ReAct loop. The service's `resume()` returns the reconstructed execution. The approval path separately calls `execute()` for a specific decision case.
+The inspected `DefaultAgentExecution.resume()` changes PAUSED to RUNNING but does not restart the ReAct loop. The service reconstructs the execution and calls that status transition; it does not call `execute()` as part of resume. This remains a functional recovery gap even though the preferred context source is now the lifecycle checkpoint.
 
 This is a source-level call-graph finding, not a claim about all possible external callers.
 
@@ -128,13 +126,12 @@ The current default Runtime code therefore supports in-process snapshots, not cr
 ### Observed lifecycle gaps
 
 - `DefaultExecutionStateStore.fail` now routes live failure through `ExecutionLifecycleRules.requireTransition`; duplicate failure callbacks are idempotent.
-- `changeStatus` writes an arbitrary status; its constructor/hydration use should be separated from live transition authority.
-- `DefaultAgentExecution.pause` checkpoints and transitions RUNNING → PAUSED but does not signal or suspend the active ReAct/model/tool operation.
-- `resume` changes PAUSED → RUNNING but does not resume the suspended loop.
-- `cancel` changes status but does not visibly propagate a cancellation token to ReAct, model streaming or tool execution.
-- The asynchronous listener's `onDone` path sets the local status to COMPLETED and then calls the state store's validated completion path. If cancellation won first, this can attempt an invalid terminal transition from CANCELLED.
-- `onError`, outer exception handling and completion callbacks are separate paths; terminal outcome arbitration is not centralized in the inspected class.
-- The execution budget contains a maximum duration, but the inspected ReAct bridge does not connect it to a Framework cancellation/deadline token.
+- `changeStatus` writes an arbitrary status and should remain restricted to explicit hydration/restore paths rather than being used as a general live-transition API.
+- `DefaultAgentExecution.pause` transitions RUNNING → PAUSED and checkpoints, but does not suspend or interrupt an in-flight ReAct/model/tool operation at a cooperative safe point.
+- `resume` changes PAUSED → RUNNING but does not restart the suspended/reconstructed ReAct loop.
+- `cancel` transitions to CANCELLED, signals the Runtime `tech.kayys.andalus.tool.CancellationToken` wired into the ReAct agent, and completes the active future exceptionally. This is distinct from Framework's invocation-level cancellation token; provider/tool-specific interruption still needs conformance tests.
+- Completion/failure callbacks now preserve an already committed CANCELLED or COMPLETED state. Race behavior still needs focused tests for cancel-vs-complete, cancel-vs-tool-return and duplicate callbacks.
+- The execution budget contains a maximum duration, but the inspected ReAct bridge does not connect it to a Framework invocation deadline/cancellation contract.
 
 These observations identify implementation paths to test; they do not establish behavior for every provider implementation.
 
