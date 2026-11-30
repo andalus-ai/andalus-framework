@@ -1409,3 +1409,12 @@ A rerun of the Framework full CI after Aljabr PR #1742 was merged successfully p
 The Maven reactor then advanced into the Framework build and failed at `andalus-mcp` dependency resolution. That module declares two unresolved external snapshot artifacts, `tech.kayys.wayang:agent-spi:1.0.0-SNAPSHOT` and `tech.kayys.wayang:wayang-skill-spi:1.0.0-SNAPSHOT`, neither available from the configured Maven Central repository. The `andalus-mcp` source uses these types only for its MCP skill adapter/registry bridge, while Framework already owns an `AgentSkill` contract in `andalus-spi`.
 
 This is now the active Framework bootstrap blocker, distinct from Aljabr compilation. Draft Framework PR #300 replaces the external registry dependency with the Framework-owned `AgentSkill` contract and a narrow optional `McpSkillRegistrar` integration port. The full reactor and packaged inference artifact check remain unvalidated until that PR's CI passes.
+
+
+### Follow-up after removing the Wayang bootstrap dependency (2026-11-30 03:47Z)
+
+Draft PR #300 now removes the unresolved Wayang snapshot dependencies from `andalus-mcp`, replaces the external skill API with the Framework-owned `AgentSkill` plus a narrow optional `McpSkillRegistrar`, and declares its direct `andalus-tool` dependency for `CancellationToken`. CI confirmed the MCP production code compiled and the MCP tests ran after fixing two pre-existing test defects (invalid `InputStream.readLine()` use and an incorrect expectation about `CompletableFuture.get()` wrapping cancellation).
+
+The next full-reactor run progressed to `andalus-runtime-spi` test compilation and exposed a missing test-scoped AssertJ dependency in that module. PR #300 and PR #301 now add the managed `assertj-core` test dependency. The latest full CI is running against PR #300's updated head; no full Framework build or packaged-artifact verification is claimed yet.
+
+Draft PR #299 now also adds a post-build artifact guard that requires the AgentContext `CheckpointStore` class in Runtime-SPI only, forbids it in the Engine JAR, and retains the distinct `EngineSnapshotStore` class. This guard has not run yet because the full reactor has not completed.
