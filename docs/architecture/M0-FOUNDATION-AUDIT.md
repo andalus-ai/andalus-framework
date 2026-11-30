@@ -1400,3 +1400,12 @@ The first downstream consumer check is now complete for the Andalus Runtime repo
 **Evidence boundary:** the failures above are observed compiler/test diagnostics, not inferred architecture defects. Keep the Aljabr bootstrap and Framework reactor statuses separate; a targeted Framework contract build does not establish full repository health.
 
 **Aljabr bootstrap update — 2026-11-30 03:10Z:** Aljabr PR #1742 consolidates the Gemma 3 duplicate-helper fix, the Qwen3-ASR test tolerance correction, Metal callback/generic fixes, GGUF nested-record references and Safetensors converter compile repairs. On its current head, Aljabr Core CI and Metal CI pass, but full Aljabr CI [46345010433](https://github.com/andalus-ai/aljabr/actions/runs/46345010433) now reaches `aljabr-gguf-converter-java:test` and fails a broader set of converter tests, including Q2_K/Q3_K/Q6_K/IQ1_M/IQ2_XS dequantization, graph-envelope decoding, metadata round trips, typed-fidelity expectations and a malformed Safetensors test fixture. These are test/runtime correctness failures, not compiler failures. The full Aljabr build is still not green, so Framework AQLI bootstrap and packaged artifact validation remain blocked. Do not merge PR #1742 as a green build fix until the failing converter tests are triaged and the required subset passes.
+
+
+### Framework bootstrap update — AQLI and Maven reactor boundary (2026-11-30 03:27Z)
+
+A rerun of the Framework full CI after Aljabr PR #1742 was merged successfully published the AQLI SPI/SDK and Gamelan SPI/Executor SDK to Maven Local. This confirms that the earlier AQLI bootstrap compile failure was stale against the pre-merge Aljabr source snapshot.
+
+The Maven reactor then advanced into the Framework build and failed at `andalus-mcp` dependency resolution. That module declares two unresolved external snapshot artifacts, `tech.kayys.wayang:agent-spi:1.0.0-SNAPSHOT` and `tech.kayys.wayang:wayang-skill-spi:1.0.0-SNAPSHOT`, neither available from the configured Maven Central repository. The `andalus-mcp` source uses these types only for its MCP skill adapter/registry bridge, while Framework already owns an `AgentSkill` contract in `andalus-spi`.
+
+This is now the active Framework bootstrap blocker, distinct from Aljabr compilation. Draft Framework PR #300 replaces the external registry dependency with the Framework-owned `AgentSkill` contract and a narrow optional `McpSkillRegistrar` integration port. The full reactor and packaged inference artifact check remain unvalidated until that PR's CI passes.
