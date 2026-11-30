@@ -13,6 +13,6 @@
     {"path": "andalus-execution-api", "artifact_id": "andalus-execution-api", "kind": "api", "status": "candidate"},
     {"path": "andalus-state-api", "artifact_id": "andalus-state-api", "kind": "api", "status": "candidate"},
     {"path": "andalus-spi", "artifact_id": "andalus-spi", "kind": "spi", "status": "candidate"},
-    {"path": "andalus-schemas", "artifact_id": "andalus-schemas", "kind": "schema", "status": "candidate"}
+    {"path": "andalus-schemas", "artifact_id": "andalus-client-schemas", "kind": "schema", "status": "candidate"}
   ]
 }
