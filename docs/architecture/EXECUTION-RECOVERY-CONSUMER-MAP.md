@@ -243,3 +243,27 @@ The consumer map is implementation-ready only when all checkpoint and lifecycle 
 - Characterization and conformance tests that run successfully in both repositories.
 
 Until then, this map is a targeted source-level inventory. It intentionally does not authorize deleting or renaming public APIs.
+
+
+## 8. Checkpoint FQN remediation and retained engine dependency (2026-11-30)
+
+The Runtime Core POM directly depends on both Framework artifacts: `andalus-runtime-spi` and `andalus-engine`.
+
+- Runtime's `AgentExecutionService` injects the Runtime-SPI `tech.kayys.andalus.execution.CheckpointStore`; Runtime's `InMemoryCheckpointStore` implements its `String executionId ↔ AgentContext` contract.
+- Runtime's `DefaultExecutionEngine` implements the Framework engine's `tech.kayys.andalus.execution.ExecutionEngine` and consumes its execution result/status model. Therefore the `andalus-engine` artifact remains a valid direct dependency.
+- The engine artifact's separate `tech.kayys.andalus.execution.CheckpointStore` declaration, whose methods use `UUID` and `ExecutionSnapshot`, has no production implementation or call site in the inspected Framework/Runtime source. Draft PR #299 removes only this stale declaration and adds a packaged-JAR guard; it does not remove the `andalus-engine` artifact or the Runtime-SPI checkpoint contract.
+- The distinct `EngineSnapshotStore` is retained but has no production consumer found in the current map. Its future value should be revisited separately rather than conflated with the live Runtime-SPI resume path.
+
+The removal remains subject to external artifact-consumer/version compatibility review and a successful full Framework build plus packaged-artifact check.
+
+
+## 9. Runtime checkpoint codec implementation evidence (2026-11-30)
+
+The Runtime repository already contains a versioned, allow-listed codec stack; the earlier statement that a codec is required should not be read as a recommendation to build another one:
+
+- `AgentContextCheckpointCodec` encodes the AgentContext aggregate using explicit component codecs and a restricted value algebra. It declares schema version 1, bounded recursive history, and rejects restoration when history was truncated.
+- `ExecutionCheckpointEnvelopeCodec` encodes lifecycle position, context, timestamps and ownership metadata into a versioned `ExecutionCheckpointValue`.
+- `EncodedExecutionCheckpointStore` adapts the Runtime-local `ExecutionCheckpointStore` to an `ExecutionCheckpointValueStore`, keeping live AgentContext object graphs out of the persistence-facing repository.
+- Focused tests cover context/envelope round-trip, unknown schema rejection, and encoded-value persistence.
+
+This is meaningful existing implementation and should be reused. The remaining gap is integration: `AgentExecutionService.resume` still loads AgentContext directly from the legacy Framework Runtime-SPI `CheckpointStore`; the encoded Runtime store is a separate lifecycle path, and no adapter from the Runtime's encoded envelope to Framework `andalus-execution-api`'s immutable byte-payload checkpoint contract has been confirmed. The current map therefore recommends an explicit adapter/migration with a compatibility window, not a second codec implementation or an immediate deletion of the legacy resume contract.
