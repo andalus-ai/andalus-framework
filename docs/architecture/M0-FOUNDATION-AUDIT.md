@@ -39,6 +39,20 @@ These findings come from inspecting the current default-branch files listed belo
 | Execution lifecycle contract mismatch | `CONTRACT_CONSUMER_MAP.md` reports `DefaultExecutionContext.transition` writes lifecycle state without validating transitions despite documented expectations | Add a transition conformance test and enforce the approved transition table in the implementation. |
 | Existing extension architecture is broader than a simple plugin loader | `docs/ECOSYSTEM_ARCHITECTURE.md` separates catalog, artifact store, trust, local registry, resolver, lifecycle and runtime | Preserve those boundaries. Marketplace/distribution is not part of the initial embedded extension lifecycle. |
 
+### 2.2.1 Runtime SPI implementation inventory
+
+A source-level inspection of `framework/andalus-runtime-spi` found that the module is not limited to interfaces and value types, despite its POM description ("Pure Java interfaces and value types, no implementations or CDI"). It contains concrete default and in-memory implementations, including:
+
+- `DefaultToolPolicyEvaluator`
+- `DefaultApprovalService` and `InMemoryApprovalStore`
+- `DefaultToolRouter`
+- `InMemoryTurnStore`
+- Additional `Default*` and `InMemory*` classes under execution, governance, event, cache and tool-routing packages.
+
+This is not automatically a defect: dependency-free reference implementations and in-memory adapters can be useful beside their contracts. The issue is the mismatch between the module's stated role and its actual contents, which obscures whether the artifact is a pure SPI, a contract-plus-defaults module, or a runtime support library.
+
+**Required action:** inventory each public type by role (contract/value type, default implementation, in-memory/test adapter), identify Framework and Runtime consumers, and only then decide whether implementations should move to a separate artifact. Do not relocate classes or change artifact contents before checking package/binary compatibility and downstream dependencies. Update the POM/module description to accurately describe the current responsibility once the inventory is reviewed.
+
 ### 2.3 Important precision
 
 - The inspected POM proves declared dependencies, not the exact transitive dependency impact of every published artifact.
@@ -1351,3 +1365,13 @@ The first downstream consumer check is now complete for the Andalus Runtime repo
 **Evidence boundary:** this confirms one direct Maven consumer and one concrete production source consumer. It does not yet establish all consumers across the Andalus ecosystem, runtime classpath contents, serialized type-name use, reflective references, or binary compatibility. The dependency tree and JAR checks remain blocked pending a successful Framework Maven build.
 
 **Aljabr bootstrap status update — 2026-11-30:** PR #1738 fixes the original undefined traversal variables, the unary `NNModule.forward(Tensor)` contract, and a follow-on effectively-final lambda capture issue. The next full Aljabr CI run passed the Aljabr Core CI but failed later while compiling `UNet2DConditionalBackendTest` due to constructor ambiguity and stale encoder API calls. This is a separate test-source failure; it means the complete Aljabr bootstrap dependency is still not green. Do not record the Framework reactor or artifact checker as validated until the entire dependency build passes.
+
+
+**Latest validation snapshot — 2026-11-30 02:16Z:**
+
+- Aljabr PR #1738 and PR #1739 are merged. The subsequent full Aljabr CI run [46339293147](https://github.com/andalus-ai/aljabr/actions/runs/46339293147) reached `aljabr-model-gemma3` and failed because two private incremental-decode helpers were each declared twice in `Gemma3TextBackbone`. PR #1740 removes the duplicate declarations; its Aljabr Core CI passed, but the full suite then exposed a separate failing Qwen3 ASR test (`Qwen3AsrTensorAudioEncoderLayerTest.matchesScalarReferenceAndKeepsPackedSequencesIndependent`). Full Aljabr CI is therefore still not green.
+- Framework main CI [46339257771](https://github.com/andalus-ai/andalus-framework/actions/runs/46339257771) passed API inventory and inference source-parity checks, and generated the report-only dependency graph. Its AQLI bootstrap failed while compiling the embedded Aljabr sources: two `withReadOnlySegment` callbacks returned `void` where `Function<MemorySegment,T>` is required, and two GGUF binding classes referenced nested records without qualifying their declaring type. Aljabr PR #1741 addresses those exact compile diagnostics; validation is pending.
+- Framework targeted contract build [46339257827](https://github.com/andalus-ai/andalus-framework/actions/runs/46339257827) passed. The full Framework reactor, packaged inference JAR inspection and resolved dependency-tree review remain unvalidated.
+- Framework PR #290 (Runtime inference consumer map) and PR #291 (report-only dependency ownership graph) are merged.
+
+**Evidence boundary:** the failures above are observed compiler/test diagnostics, not inferred architecture defects. Keep the Aljabr bootstrap and Framework reactor statuses separate; a targeted Framework contract build does not establish full repository health.
