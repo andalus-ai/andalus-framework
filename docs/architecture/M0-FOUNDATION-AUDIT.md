@@ -1260,3 +1260,29 @@ The Harness POM declares `andalus-inference-api` as a compile dependency. The AP
 - Provider bridge tests remain in their provider-bridge modules.
 
 **Why no source deletion yet:** GitHub code-search path results and selected file hashes are not a complete filesystem manifest, and no Maven build or JAR inspection has run. Deleting based on this partial inventory could leave an untracked duplicate type or remove a harness-specific behavior test. The next implementation change must be driven by an exhaustive manifest and validated with the focused Maven reactor.
+
+
+### 10.8 Inference compatibility-copy reconciliation — 2026-11-30
+
+This section supersedes the proposed deletion scope and severity language in sections 10.6–10.7 where they imply that the Harness copies are accidental or that a runtime classpath failure has already been demonstrated.
+
+A recursive Git-tree inventory of the four inference package subtrees on the current default branch establishes the following:
+
+- The andalus-harness and andalus-inference-api production package roots contain 15 matching Java files with identical blob SHAs. The API package has one additional file, InferenceMetadata.java.
+- Their health subtrees are identical (4 Java files).
+- Their planning subtrees are identical (11 Java files).
+- Therefore, 30 production Java source files are present in both modules with identical content; the package-level inventory is complete for these four subtrees at the inspected revision.
+- In the test trees, three planning tests are byte-identical. Harness also has a harness-specific InferenceIntegrationTest, a distinct ProviderHealthRuntimeTest, and an additional InferencePlannerTest; the API has its own distinct runtime-routing and provider-health tests. Test source ownership is not identical even where selected tests are copied.
+
+The repository's current AGENTS.md explicitly describes the parallel inference-planner/runtime implementations as compatibility copies and requires semantic parity and tests in both modules. It also requires the unknown-aware candidate metadata behavior to remain aligned in both modules. The Harness POM has a compile dependency on andalus-inference-api; the API POM remains intentionally lightweight.
+
+**Corrected interpretation:**
+
+1. The duplication is confirmed and substantial, but it is an acknowledged compatibility arrangement, not evidence by itself that maintainers accidentally duplicated the implementation.
+2. Having identical fully qualified classes in two separately published artifacts creates a real packaging/classpath design risk when both artifacts are present. However, this source audit has not inspected built JARs, resolved the effective dependency graph, or demonstrated a concrete class-loading/linkage failure. Do not label such a failure as observed.
+3. The earlier P0 label is withdrawn. Track this as a P1 architecture/compatibility risk pending artifact-level evidence and an explicit migration decision.
+4. Do not delete the Harness copies or duplicate tests as the next mechanical step. First decide whether Harness is intentionally a self-contained compatibility artifact, whether the API dependency is meant to be optional/provided, or whether the public types should migrate to a single owner behind deprecated forwarding APIs. Each option has different source and binary compatibility consequences.
+5. In the meantime, retain the explicit parity rule and add/maintain a deterministic source-manifest parity check so changes cannot silently diverge. A separate artifact-level check should inspect the published JARs and resolved consumer classpaths, distinguishing duplicate class entries in separate artifacts from duplicate entries inside one JAR.
+6. Before changing ownership, document the compatibility window, target removal release, downstream consumer inventory, and migration instructions. Run focused tests in both modules, the Framework reactor, and the Runtime compatibility build.
+
+**Evidence boundary:** The recursive Git tree results are complete for the four inspected package subtrees and prove source-file identity/counts. They do not prove artifact contents, Maven runtime resolution, class-loader behavior, or downstream breakage. No Maven build, dependency tree, JAR inspection, or tests were run in this pass.
