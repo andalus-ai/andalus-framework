@@ -110,7 +110,7 @@ Implementation and documentation proceed together. Each change must update this 
 2. Add `scripts/check-inference-compatibility-parity.py` to compare every Java production source under the Harness inference package with its API counterpart and to compare the three intentionally shared planner tests.
 3. Run the parity check in CI before expensive repository bootstrapping/build steps so drift is detected early.
 4. Preserve module-specific Harness integration/runtime tests; do not duplicate or remove them merely to equalize test trees.
-5. Add artifact-level verification next: inspect both built JARs and resolved consumer classpaths, report duplicate FQNs across artifacts separately from duplicate entries inside a single artifact.
+5. Add artifact-level verification: `scripts/check-inference-artifact-compatibility.py` inspects the packaged Harness and Inference API JARs, verifies the shared inference class bytecode matches, checks for duplicate class entries inside either JAR, and reports the intentional cross-artifact FQN overlap separately. Resolved consumer classpath/dependency-tree analysis remains a separate follow-up.
 
 **Acceptance:** the parity script passes on the current source tree; CI invokes it; a deliberate one-sided edit or missing counterpart causes a non-zero exit; no public type or artifact coordinate changes in this stage.
 
