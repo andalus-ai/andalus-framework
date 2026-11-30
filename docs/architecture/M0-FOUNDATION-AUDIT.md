@@ -114,6 +114,18 @@ Implementation and documentation proceed together. Each change must update this 
 
 **Acceptance:** the parity script passes on the current source tree; CI invokes it; a deliberate one-sided edit or missing counterpart causes a non-zero exit; no public type or artifact coordinate changes in this stage.
 
+
+**Validation snapshot — 2026-11-30:**
+
+- PR #284 is merged: https://github.com/andalus-ai/andalus-framework/pull/284 (merge commit `ebbfdfda944b1ee7ab7cb9cd91b0b37640ef023b`).
+- The source parity guard passed in the merged PR's CI run.
+- The targeted Framework contract build passed for inference API/provider bridge and execution API/engine.
+- The full CI job did not reach Maven `clean verify` or the packaged-JAR checker. The AQLI bootstrap task failed while compiling the checked-out Aljabr source dependency.
+- The logged Aljabr compile failures were: undefined `outerSize`/`innerSize` in `CpuIndexAddExecution`, and missing unary `forward(Tensor)` implementation in `CrossAttention`.
+- A focused Aljabr fix is proposed in PR #1738: https://github.com/andalus-ai/aljabr/pull/1738. It is open and unvalidated at this snapshot.
+
+**Evidence boundary:** source parity and the targeted contract build are validated. Full Framework reactor verification, JAR inspection, resolved dependency-tree review and downstream Runtime compatibility remain pending until the Aljabr bootstrap dependency builds successfully.
+
 ### M0.4 — Compatibility and ownership decision
 
 1. Inventory direct and transitive consumers in Framework and Runtime, including imports, reflection/configuration references, serialization names and published artifact consumers where evidence is available.
