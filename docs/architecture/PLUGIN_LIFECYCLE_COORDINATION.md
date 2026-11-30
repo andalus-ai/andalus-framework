@@ -48,13 +48,20 @@ sequenceDiagram
 
 ## Failure and disable semantics
 
-- If plugin startup fails, no capability registration is attempted.
+- Enabling a plugin may activate its dependency closure; the coordinator publishes capabilities for every plugin that is ACTIVE after the transition, not only the requested root.
+- If a later plugin in the activation order fails after dependencies have started, capabilities for the dependencies that remain ACTIVE are still published; a failed publication triggers rollback and cleanup.
 - If capability registration fails after startup, the coordinator attempts to stop
   the plugin. A rollback failure is attached to the original registration failure
   as a suppressed exception.
 - On disable, the coordinator stops the plugin first. It withdraws capabilities
   only after a successful stop. If stop fails, capabilities remain published because
   the plugin may still be running.
+- A lifecycle manager may stop dependent plugins as part of disabling or unloading
+  a dependency. The coordinator therefore reconciles every previously published
+  provider in the pre-transition plugin set and withdraws capabilities for all
+  providers now stopped or removed, not only the explicitly requested plugin.
+- RuntimePluginManager uninstall delegates to `unloadPlugin`, not merely
+  `disablePlugin`, before unregistering the plugin and closing its classloader.
 - Per-plugin locks serialize enable, disable, and unload operations for one plugin;
   unrelated plugins can progress independently.
 - Repeated enable calls do not duplicate capability registrations within the

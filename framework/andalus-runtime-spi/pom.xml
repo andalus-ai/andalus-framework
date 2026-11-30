@@ -14,8 +14,8 @@
     <artifactId>andalus-runtime-spi</artifactId>
     <name>Andalus Runtime SPI</name>
     <description>
-        Service Provider Interfaces for Andalus Runtime.
-        Pure Java interfaces and value types, no implementations or CDI.
+        Runtime-facing contracts, value types, and lightweight portable defaults
+        for Andalus Runtime. Excludes CDI deployment wiring and infrastructure-backed adapters.
     </description>
 
     <dependencies>

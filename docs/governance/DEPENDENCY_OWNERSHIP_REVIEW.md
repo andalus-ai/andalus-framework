@@ -55,3 +55,20 @@ The Python graph does not resolve properties, parent dependency management, tran
 ### Runtime SPI contents follow-up
 
 The source inventory confirms that `andalus-runtime-spi` is currently a mixed contract-and-implementation artifact, not a pure SPI. This is a naming/documentation and ownership-clarity issue; it is not sufficient evidence to extract every `Default*` or `InMemory*` class. Some defaults may intentionally be reusable, dependency-light reference implementations. The next step is a type-level consumer map and explicit classification, followed by an additive migration proposal only if a real consumer or packaging benefit is demonstrated.
+
+### Runtime SPI consumer and approval-domain findings
+
+The module contains 139 production Java source files and spans multiple concerns (execution contracts, context planning, event ledgers, governance, approvals, audit, quotas, turn state and tool routing). Runtime Core has a direct compile dependency and the existing execution-recovery map documents a concrete consumer of the Runtime-SPI `CheckpointStore` carrying `AgentContext`; the artifact is therefore not safely removable as an unused dependency.
+
+A same-simple-name `InMemoryApprovalStore` also exists in `andalus-execution-api`, but the stores are not equivalent:
+
+- Runtime-SPI approval records are tied to a `ToolInvocation` plus tenant/user/agent/execution/correlation identity and expose create/get/update/delete.
+- Execution API interaction approvals carry run ID, reason, capability and context, with a separate `ApprovalDecision` and save/find/decide/decision operations.
+
+Do not consolidate these based on their simple class names. The ownership question is whether they represent distinct tool-governance and human-interaction domains (current evidence supports that distinction), not whether one class should be mechanically deleted. The accurate next step is to document their boundary and consider clearer naming/package documentation, with compatibility analysis before any public rename.
+
+### Checkpoint artifact collision — unresolved
+
+`andalus-runtime-spi` and `andalus-engine` both still declare `tech.kayys.andalus.execution.CheckpointStore` with incompatible method signatures and payloads (`String`/`AgentContext` versus `UUID`/`ExecutionSnapshot`). Runtime Core directly depends on both artifacts. The engine's replacement `EngineSnapshotStore` now exists, but the old engine declaration remains in the source tree; the migration is incomplete.
+
+This is a concrete classpath collision risk and should be treated as a P1 integration blocker until the dependency graph and JAR contents can be inspected. Do not use dependency order/exclusions as a permanent fix. After external consumer and release-compatibility review, remove the stale engine declaration without a same-FQN alias, then add duplicate-FQN artifact verification. The Runtime-SPI AgentContext recovery contract is a separate live migration and should not be removed as part of this engine cleanup.
