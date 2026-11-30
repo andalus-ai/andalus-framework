@@ -201,7 +201,7 @@ class InferencePlannerTest {
         assertThat(result.isSuccess()).isTrue();
         assertThat(result.plan().get().modelId()).isEqualTo("mistral-7b");
         assertThat(result.exclusions()).extracting(InferenceCandidateExclusion::candidateId)
-                .contains("openai:gpt-4o");
+                .contains(cloudCandidate.candidateId());
     }
 
     @Test

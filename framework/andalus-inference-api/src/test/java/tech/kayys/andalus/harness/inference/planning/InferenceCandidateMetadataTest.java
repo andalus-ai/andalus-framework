@@ -67,6 +67,15 @@ class InferenceCandidateMetadataTest {
         assertTrue(result.isSuccess());
     }
 
+    @Test
+    void candidateIdentityIsUnambiguousForDelimiterContainingIds() {
+        String first = InferenceCandidate.candidateIdFor("a:b", "c");
+        String second = InferenceCandidate.candidateIdFor("a", "b:c");
+
+        assertFalse(first.equals(second));
+        assertTrue(first.startsWith("3:a:b"));
+    }
+
     private static InferenceCandidate unknownCandidate() {
         return InferenceCandidate.described(
                 "catalog-model", "provider-a", Set.of("text-generation"), InferenceCandidateMetadata.unknown());
