@@ -84,6 +84,27 @@ class PluginLifecycleCoordinatorTest {
     }
 
     @Test
+    void publishesCapabilitiesForDependenciesActivatedByLifecycleManager() throws Exception {
+        DefaultPluginRegistry plugins = new DefaultPluginRegistry();
+        Plugin first = pluginWithId("plugin.root");
+        Plugin dependency = pluginWithId("plugin.required");
+        plugins.register(first);
+        plugins.register(dependency);
+
+        DefaultCapabilityRegistry capabilityRegistry = new DefaultCapabilityRegistry();
+        DependencyActivatingLifecycle lifecycle =
+                new DependencyActivatingLifecycle(List.of(first.id(), dependency.id()));
+        PluginLifecycleCoordinator coordinator = new PluginLifecycleCoordinator(
+                lifecycle, plugins, new PluginCapabilityRegistrar(capabilityRegistry));
+
+        coordinator.enablePlugin(first.id());
+
+        assertEquals(2, capabilityRegistry.providersOf("capability.nlp.sentiment").size());
+        assertEquals(PluginState.ACTIVE, coordinator.getPluginState(first.id()));
+        assertEquals(PluginState.ACTIVE, coordinator.getPluginState(dependency.id()));
+    }
+
+    @Test
     void withdrawsCapabilitiesForDependentsStoppedByLifecycleManager() throws Exception {
         DefaultPluginRegistry plugins = new DefaultPluginRegistry();
         Plugin first = pluginWithId("plugin.first");
@@ -131,6 +152,27 @@ class PluginLifecycleCoordinatorTest {
 
     private static final class SentimentAnalysisPluginDelegate {
         private final Plugin plugin = new PluginJarCapabilityLifecycleIntegrationTest.SentimentAnalysisPlugin();
+    }
+
+    private static final class DependencyActivatingLifecycle implements PluginLifecycleManager {
+        private final Map<String, PluginState> states = new ConcurrentHashMap<>();
+
+        private DependencyActivatingLifecycle(List<String> pluginIds) {
+            pluginIds.forEach(id -> states.put(id, PluginState.LOADED));
+        }
+
+        @Override public void enablePlugin(String id) {
+            // Model dependency resolution: enabling the requested root starts
+            // every plugin in the resolved dependency closure.
+            states.replaceAll((provider, state) -> PluginState.ACTIVE);
+        }
+        @Override public void disablePlugin(String id) {
+            states.replaceAll((provider, state) -> PluginState.STOPPED);
+        }
+        @Override public void unloadPlugin(String id) { states.remove(id); }
+        @Override public PluginState getPluginState(String id) {
+            return states.getOrDefault(id, PluginState.LOADED);
+        }
     }
 
     private static final class CascadingLifecycle implements PluginLifecycleManager {
