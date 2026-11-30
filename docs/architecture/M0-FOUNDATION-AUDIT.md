@@ -1331,3 +1331,23 @@ The repository's current AGENTS.md explicitly describes the parallel inference-p
 6. Before changing ownership, document the compatibility window, target removal release, downstream consumer inventory, and migration instructions. Run focused tests in both modules, the Framework reactor, and the Runtime compatibility build.
 
 **Evidence boundary:** The recursive Git tree results are complete for the four inspected package subtrees and prove source-file identity/counts. They do not prove artifact contents, Maven runtime resolution, class-loader behavior, or downstream breakage. No Maven build, dependency tree, JAR inspection, or tests were run in this pass.
+
+
+### 10.9 Runtime consumer mapping — first verified slice (2026-11-30)
+
+The first downstream consumer check is now complete for the Andalus Runtime repository's default branch:
+
+- `runtime/andalus-runtime-core/pom.xml` declares a direct compile dependency on `tech.kayys.andalus:andalus-harness`.
+- `runtime/andalus-runtime-core/src/main/java/tech/kayys/andalus/model/catalog/InferencePlannerProducer.java` imports and constructs:
+  - `tech.kayys.andalus.harness.inference.health.ProviderHealthPolicy`
+  - `tech.kayys.andalus.harness.inference.planning.DefaultInferencePlanner`
+  - `DeploymentMode` and `PlanningStrategy`
+- The producer supplies the default runtime planner and binds provider-health snapshots into it. This is a real source-level downstream dependency on the Harness package namespace, not merely a Maven transitive dependency.
+- Runtime Core also directly depends on `andalus-provider`, whose public model-provider and `provider.routing` contracts are a distinct API family. Do not conflate those types with `harness.inference.*` or assume they are interchangeable.
+- The Runtime repository tree includes additional inference-related sources in the provider plugin and runtime model catalog. A complete import/configuration/reflection/service-loader map remains outstanding.
+
+**Migration consequence:** the Harness package namespace is already part of Runtime Core's compile-time integration surface. Removing or relocating Harness inference classes requires either a coordinated Runtime source/dependency migration or a compatibility artifact/facade that preserves the current package and binary signatures for the agreed window.
+
+**Evidence boundary:** this confirms one direct Maven consumer and one concrete production source consumer. It does not yet establish all consumers across the Andalus ecosystem, runtime classpath contents, serialized type-name use, reflective references, or binary compatibility. The dependency tree and JAR checks remain blocked pending a successful Framework Maven build.
+
+**Aljabr bootstrap status update — 2026-11-30:** PR #1738 fixes the original undefined traversal variables, the unary `NNModule.forward(Tensor)` contract, and a follow-on effectively-final lambda capture issue. The next full Aljabr CI run passed the Aljabr Core CI but failed later while compiling `UNet2DConditionalBackendTest` due to constructor ambiguity and stale encoder API calls. This is a separate test-source failure; it means the complete Aljabr bootstrap dependency is still not green. Do not record the Framework reactor or artifact checker as validated until the entire dependency build passes.
