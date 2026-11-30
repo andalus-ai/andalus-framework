@@ -190,3 +190,22 @@ Follow `docs/governance/API_COMPATIBILITY_AND_DEPENDENCY_GOVERNANCE.md` for publ
 - After packaging, run `python3 scripts/check-inference-artifact-compatibility.py` to verify the compiled compatibility classes and detect duplicate entries inside either JAR. This does not replace downstream dependency-tree/classpath validation.
 - Keep Harness-specific integration/runtime tests distinct; do not force test-tree symmetry.
 - Do not delete or relocate compatibility classes until the M0/M1 inference migration plan and an ADR document artifact/JAR evidence, downstream consumers, source/binary/serialization compatibility, deprecation window and migration path.
+
+
+## Coordinated Andalus foundation consolidation
+
+The active foundation workstream is coordinated across `andalus-ai/andalus-framework` and `andalus-ai/andalus`; both repositories should progress in parallel.
+
+- Framework owns portable contracts, reusable semantics and framework-level implementations. Runtime owns deployment, CDI composition, concrete persistence/provider adapters and operational orchestration.
+- Make each change in its owning repository. When a contract and its runtime implementation must evolve together, use paired PRs with compatible API assumptions and migration notes.
+- Validate Framework and Runtime independently, then run the cross-repository compatibility gate against pinned revisions. Do not claim integration success from a single-repository build.
+- Keep Aljabr and downstream products outside this foundation consolidation workstream.
+- Preserve public/binary compatibility and persisted formats. Before removing or relocating a contract, map declarations, implementations, imports, CDI/service-loader wiring, resolved artifact/JAR contents and downstream consumers.
+- Reuse existing contracts and lifecycle/registry abstractions; do not create parallel plugin, capability, checkpoint, execution-context or cancellation APIs merely to bypass an unfinished dependency change.
+## Quarkus platform compatibility
+
+- The optional Quarkus integration modules currently align to Quarkus 4.0.1 through the repository root `quarkus.platform.version` property.
+- This version alignment does not make Quarkus a Framework-wide runtime requirement. Keep foundational contracts and portable modules free of Quarkus/CDI dependencies; only explicitly named integration/adapter modules may use them.
+- Keep Quarkus BOM and any Quarkus Maven plugin versions aligned. Prefer BOM-managed extension versions and do not independently pin platform components to bypass migration failures.
+- For major upgrades, follow `docs/architecture/QUARKUS4_MIGRATION.md`. Validate each Quarkus adapter and its tests separately from the plain-Java modules.
+- Do not make the Quarkus integration mandatory for consumers of portable Framework artifacts. Preserve optional dependency and module boundaries.

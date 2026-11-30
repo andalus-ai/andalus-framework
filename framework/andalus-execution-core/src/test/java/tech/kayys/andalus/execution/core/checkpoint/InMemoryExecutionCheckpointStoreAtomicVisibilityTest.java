@@ -19,6 +19,48 @@ import static org.junit.jupiter.api.Assertions.*;
 class InMemoryExecutionCheckpointStoreAtomicVisibilityTest {
 
     @Test
+    void rejectedStaleSequenceIsInvisibleToPointLookupAndHistory() {
+        InMemoryExecutionCheckpointStore store = new InMemoryExecutionCheckpointStore();
+        ExecutionCheckpoint accepted = checkpoint("stale-sequence", "accepted", 2);
+        ExecutionCheckpoint stale = checkpoint("stale-sequence", "stale", 1);
+
+        store.save(accepted);
+
+        assertThrows(IllegalArgumentException.class, () -> store.save(stale));
+
+        assertTrue(store.get("stale").isEmpty());
+        assertEquals(List.of(accepted), store.list("stale-sequence"));
+        assertEquals(accepted, store.getLatest("stale-sequence").orElseThrow());
+    }
+
+    @Test
+    void duplicateGlobalCheckpointIdDoesNotLeakIntoAnotherExecutionHistory() {
+        InMemoryExecutionCheckpointStore store = new InMemoryExecutionCheckpointStore();
+        ExecutionCheckpoint accepted = checkpoint("execution-a", "shared-checkpoint-id", 1);
+        ExecutionCheckpoint duplicate = checkpoint("execution-b", "shared-checkpoint-id", 1);
+
+        store.save(accepted);
+
+        assertThrows(IllegalArgumentException.class, () -> store.save(duplicate));
+
+        assertEquals(accepted, store.get("shared-checkpoint-id").orElseThrow());
+        assertEquals(List.of(accepted), store.list("execution-a"));
+        assertTrue(store.list("execution-b").isEmpty());
+        assertTrue(store.getLatest("execution-b").isEmpty());
+    }
+
+    private static ExecutionCheckpoint checkpoint(String executionId, String checkpointId, long sequence) {
+        byte[] payload = ("payload-" + checkpointId).getBytes(StandardCharsets.UTF_8);
+        Instant now = Instant.parse("2026-11-30T00:00:00Z").plusSeconds(sequence);
+        CheckpointManifest manifest = new CheckpointManifest(
+                checkpointId, sequence, List.of(), List.of(), List.of(),
+                CheckpointIntegrity.sha256(payload), now, Map.of());
+        return new ExecutionCheckpoint(
+                checkpointId, executionId, AttemptId.random(), sequence,
+                payload, manifest, now, Map.of());
+    }
+
+    @Test
     void pointLookupNeverExposesCheckpointBeforeHistory() throws Exception {
         InMemoryExecutionCheckpointStore store = new InMemoryExecutionCheckpointStore();
         String executionId = "atomic-visibility";

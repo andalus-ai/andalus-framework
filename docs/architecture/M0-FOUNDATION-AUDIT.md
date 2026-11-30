@@ -51,7 +51,30 @@ A source-level inspection of `framework/andalus-runtime-spi` found that the modu
 
 This is not automatically a defect: dependency-free reference implementations and in-memory adapters can be useful beside their contracts. The issue is the mismatch between the module's stated role and its actual contents, which obscures whether the artifact is a pure SPI, a contract-plus-defaults module, or a runtime support library.
 
+A deeper consumer/overlap pass adds two important qualifications:
+
+- The module contains **139 Java source files** under `src/main/java`, so this is not a tiny collection of accidental helper classes. The package surface spans execution, context planning, event ledgers, governance, approvals, audit, quotas, turn state and tool routing.
+- Runtime Core declares a direct compile dependency on `andalus-runtime-spi`. The existing execution-recovery map documents a concrete consumer of the legacy Runtime-SPI `CheckpointStore` carrying `AgentContext`; this is a real dependency that cannot be removed by simply changing the POM description.
+- The same simple class name `InMemoryApprovalStore` appears in both `andalus-runtime-spi` and `andalus-execution-api`, but the contracts are **not equivalent**. Runtime-SPI approval is bound to a `ToolInvocation` and tenant/user/agent/execution/correlation identity, with create/get/update/delete semantics. Execution API approval is a human-interaction request with run ID, reason, capability and context, plus a separate `ApprovalDecision`; its store supports save/find/decide/decision. Treat these as separate approval domains unless a future product-level interaction model explicitly unifies them. Do not deduplicate by class name.
+- A targeted source search also found the Framework execution API's separate `AgentInteractionService` constructing its own `InMemoryApprovalStore`. This demonstrates two independently owned in-memory stores, not duplicate bytecode or a same-FQN collision.
+
+**Updated conclusion:** the confirmed problem is the POM's inaccurate "no implementations" claim and a broad artifact boundary—not evidence that every default implementation is misplaced. Some types are legitimate dependency-light reference implementations; others may be runtime composition conveniences. Keep them in place until ownership, consumer, and compatibility maps are complete.
 **Required action:** inventory each public type by role (contract/value type, default implementation, in-memory/test adapter), identify Framework and Runtime consumers, and only then decide whether implementations should move to a separate artifact. Do not relocate classes or change artifact contents before checking package/binary compatibility and downstream dependencies. Update the POM/module description to accurately describe the current responsibility once the inventory is reviewed.
+
+### 2.2.2 Checkpoint FQN collision remains in the source tree
+
+The checkpoint migration described in ADR-0002 is only partially applied:
+
+- `framework/andalus-runtime-spi/src/main/java/tech/kayys/andalus/execution/CheckpointStore.java` still declares `tech.kayys.andalus.execution.CheckpointStore` over `String` execution IDs and `AgentContext` payloads.
+- `framework/andalus-engine/src/main/java/tech/kayys/andalus/execution/CheckpointStore.java` still declares the **same fully qualified class name**, but over `UUID` and engine `ExecutionSnapshot` payloads.
+- The engine now also has the replacement `tech.kayys.andalus.engine.snapshot.EngineSnapshotStore`, with an `Optional<ExecutionSnapshot>` latest lookup, but the old colliding source declaration has not been removed.
+- Runtime Core's POM directly declares both `andalus-runtime-spi` and `andalus-engine`. Runtime Core's `InMemoryCheckpointStore` implements the Runtime-SPI contract, while the old engine contract has no implementation/call site found in the Framework source search.
+
+This is a concrete **same-FQN classpath collision risk** across two direct Framework artifacts, not merely two similarly named APIs. The contracts are incompatible at the method-signature and payload level. A consumer resolving both artifacts cannot safely rely on classpath ordering to select the intended type.
+
+**Severity:** P1 integration/API-governance risk pending packaged-artifact verification. Do not call this a confirmed runtime failure until the resolved dependency graph and JAR contents are inspected; the full Framework build currently blocks that check.
+
+**Required next action:** complete external consumer and release-compatibility review for the engine declaration, then remove the stale engine `CheckpointStore` source/artifact entry in a coordinated migration to `EngineSnapshotStore`. Do not add a same-FQN compatibility alias. The Runtime-SPI `CheckpointStore` remains a distinct live Runtime contract until its own AgentContext recovery migration is completed. Verify the result with duplicate-FQN JAR/classpath tests before merging.
 
 ### 2.3 Important precision
 
@@ -1375,3 +1398,23 @@ The first downstream consumer check is now complete for the Andalus Runtime repo
 - Framework PR #290 (Runtime inference consumer map) and PR #291 (report-only dependency ownership graph) are merged.
 
 **Evidence boundary:** the failures above are observed compiler/test diagnostics, not inferred architecture defects. Keep the Aljabr bootstrap and Framework reactor statuses separate; a targeted Framework contract build does not establish full repository health.
+
+**Aljabr bootstrap update — 2026-11-30 03:10Z:** Aljabr PR #1742 consolidates the Gemma 3 duplicate-helper fix, the Qwen3-ASR test tolerance correction, Metal callback/generic fixes, GGUF nested-record references and Safetensors converter compile repairs. On its current head, Aljabr Core CI and Metal CI pass, but full Aljabr CI [46345010433](https://github.com/andalus-ai/aljabr/actions/runs/46345010433) now reaches `aljabr-gguf-converter-java:test` and fails a broader set of converter tests, including Q2_K/Q3_K/Q6_K/IQ1_M/IQ2_XS dequantization, graph-envelope decoding, metadata round trips, typed-fidelity expectations and a malformed Safetensors test fixture. These are test/runtime correctness failures, not compiler failures. The full Aljabr build is still not green, so Framework AQLI bootstrap and packaged artifact validation remain blocked. Do not merge PR #1742 as a green build fix until the failing converter tests are triaged and the required subset passes.
+
+
+### Framework bootstrap update — AQLI and Maven reactor boundary (2026-11-30 03:27Z)
+
+A rerun of the Framework full CI after Aljabr PR #1742 was merged successfully published the AQLI SPI/SDK and Gamelan SPI/Executor SDK to Maven Local. This confirms that the earlier AQLI bootstrap compile failure was stale against the pre-merge Aljabr source snapshot.
+
+The Maven reactor then advanced into the Framework build and failed at `andalus-mcp` dependency resolution. That module declares two unresolved external snapshot artifacts, `tech.kayys.wayang:agent-spi:1.0.0-SNAPSHOT` and `tech.kayys.wayang:wayang-skill-spi:1.0.0-SNAPSHOT`, neither available from the configured Maven Central repository. The `andalus-mcp` source uses these types only for its MCP skill adapter/registry bridge, while Framework already owns an `AgentSkill` contract in `andalus-spi`.
+
+This is now the active Framework bootstrap blocker, distinct from Aljabr compilation. Draft Framework PR #300 replaces the external registry dependency with the Framework-owned `AgentSkill` contract and a narrow optional `McpSkillRegistrar` integration port. The full reactor and packaged inference artifact check remain unvalidated until that PR's CI passes.
+
+
+### Follow-up after removing the Wayang bootstrap dependency (2026-11-30 03:47Z)
+
+Draft PR #300 now removes the unresolved Wayang snapshot dependencies from `andalus-mcp`, replaces the external skill API with the Framework-owned `AgentSkill` plus a narrow optional `McpSkillRegistrar`, and declares its direct `andalus-tool` dependency for `CancellationToken`. CI confirmed the MCP production code compiled and the MCP tests ran after fixing two pre-existing test defects (invalid `InputStream.readLine()` use and an incorrect expectation about `CompletableFuture.get()` wrapping cancellation).
+
+The next full-reactor run progressed to `andalus-runtime-spi` test compilation and exposed a missing test-scoped AssertJ dependency in that module. PR #300 and PR #301 now add the managed `assertj-core` test dependency. The latest full CI is running against PR #300's updated head; no full Framework build or packaged-artifact verification is claimed yet.
+
+Draft PR #299 now also adds a post-build artifact guard that requires the AgentContext `CheckpointStore` class in Runtime-SPI only, forbids it in the Engine JAR, and retains the distinct `EngineSnapshotStore` class. This guard has not run yet because the full reactor has not completed.

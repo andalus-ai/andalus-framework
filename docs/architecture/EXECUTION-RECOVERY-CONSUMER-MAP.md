@@ -1,7 +1,8 @@
 # Execution Recovery and Lifecycle Consumer Map
 
 - **Status:** Source inventory in progress; build/runtime verification pending.
-- **Audit date:** 2026-11-15
+- **Audit date:** 2026-11-30
+- **Current-source correction:** Section 11 supersedes conflicting statements in the earlier source snapshot.
 - **Repositories:** `andalus-ai/andalus-framework` and `andalus-ai/andalus`
 - **Related decisions:** [ADR-0002 — Checkpoint contract ownership](ADR-0002-checkpoint-contract-ownership.md), [ADR-0003 — Execution lifecycle, cancellation and resume](ADR-0003-execution-lifecycle-cancellation-resume.md), [M0 foundation audit](M0-FOUNDATION-AUDIT.md)
 - **Purpose:** Map the current checkpoint, lifecycle and cancellation types to their source-level consumers before choosing a migration path. This document is an evidence map, not an implementation approval.
@@ -10,12 +11,12 @@
 
 The current repositories contain several distinct models. They must not be collapsed merely because they use similar names.
 
-1. **The live Runtime resume entry point reads the Framework Runtime-SPI `CheckpointStore` containing `AgentContext`.** It does not restore the context from Runtime's newer `ExecutionCheckpointStore`.
+1. **The current Runtime resume entry point prefers the Runtime-local `ExecutionCheckpointStore`.** It restores `AgentContext` from the latest Runtime `ExecutionCheckpoint.context()` when present and falls back to the Framework Runtime-SPI store only when no lifecycle checkpoint exists.
 2. **During live ReAct execution, Runtime writes two checkpoint paths.** The lifecycle path writes a Runtime-local `ExecutionCheckpoint`; the ReAct bridge then writes the semantic `AgentContext` to the Framework Runtime-SPI store. These writes are sequential and are not one transaction.
-3. **The newer Runtime checkpoint store is consulted for status hydration**, but the Runtime checkpoint's `AgentContext` is not the source used by `AgentExecutionService.resume`.
+3. **The newer Runtime checkpoint record carries both lifecycle metadata and `AgentContext`.** It is used for resume context restoration, ownership metadata validation and initial status hydration.
 4. **Both current Runtime checkpoint implementations are in-memory.** The legacy store also keeps cache-entry references in a separate map. The inspected code does not provide process-restart durability or an atomic context-plus-cache-reference record.
 5. **Framework already contains multiple lifecycle/cancellation systems:** invocation-level `ExecutionContext` + `CancellationToken`; an execution API lifecycle state machine; and a harness durable lifecycle coordinator/cancellation controller. These have different packages and scopes. This map has not established that they are all wired into Runtime's ReAct execution path.
-6. **Runtime's current ReAct path does not visibly receive a Framework cancellation token.** Its `pause()` and `cancel()` methods update status, but the inspected code does not signal the active ReAct loop, model stream or tool executor.
+6. **Runtime cancellation is wired through its tool `CancellationToken`, not Framework's invocation `ExecutionContext` token.** `cancel()` signals that token and completes the active future exceptionally. `pause()` checkpoints and changes status but does not suspend the active operation; `resume()` changes status but does not restart the ReAct loop.
 7. **Framework's portable execution checkpoint API is a promising persistence port, not yet a drop-in replacement.** Runtime's `ExecutionCheckpoint` stores a live `AgentContext` object and runtime-specific status/phase fields; Framework's record stores immutable payload bytes, attempt identity, sequence and integrity manifest. An explicit versioned codec/adapter is required.
 
 No source code was changed by this audit. No Maven build, tests, dependency resolution, runtime restart test or serialization round-trip test was run.
@@ -86,20 +87,18 @@ The ReAct bridge is configured before the agent is built. It is invoked at model
 
 ### 3.3 Live Runtime resume path
 
-The current `AgentExecutionService.resume(executionId)` does this:
+The current `AgentExecutionService.resume(executionId, caller)` does this:
 
-1. Calls the Framework Runtime-SPI `checkpointStore.load(executionId)`.
-2. Fails with `IllegalArgumentException` if no AgentContext is found.
-3. Constructs a new `DefaultAgentExecution` using that loaded AgentContext.
-4. Resolves the Runtime `ExecutionCheckpointStore` separately.
-5. Calls `execution.resume()` and returns the execution.
+1. Resolves the Runtime `ExecutionCheckpointStore` and loads the latest lifecycle checkpoint when a store is available.
+2. Uses that checkpoint's `context()` as the restored `AgentContext` when present.
+3. Falls back to the Framework Runtime-SPI `CheckpointStore.load(executionId)` only when no Runtime lifecycle checkpoint exists.
+4. Uses lifecycle checkpoint metadata to verify tenant, user, agent and principal identity. The legacy context-only fallback has no equivalent metadata and remains restricted by the existing anonymous compatibility rule.
+5. Constructs a new `DefaultAgentExecution`; its constructor hydrates status from the Runtime checkpoint when present.
+6. Calls `execution.resume()` and returns the reconstructed execution.
 
-The `DefaultAgentExecution` constructor loads the latest Runtime `ExecutionCheckpoint` if present and copies only its status into the in-memory state store. It does not use that record's `context()` as the resumed AgentContext. Thus:
+Thus, current context restoration is lifecycle-checkpoint-first, with the Framework Runtime-SPI store retained as a compatibility fallback. The two stores can still disagree because they are written sequentially and have no cross-store reconciliation transaction.
 
-- Context restoration is anchored on the legacy Framework Runtime-SPI store.
-- Lifecycle status hydration is anchored on the Runtime-local store when a record exists.
-- The two paths can disagree without a reconciliation check.
-- The inspected `resume()` method changes PAUSED to RUNNING; it does not itself restart the ReAct loop. The service's `resume()` returns the reconstructed execution. The approval path separately calls `execute()` for a specific decision case.
+The inspected `DefaultAgentExecution.resume()` changes PAUSED to RUNNING but does not restart the ReAct loop. The service reconstructs the execution and calls that status transition; it does not call `execute()` as part of resume. This remains a functional recovery gap even though the preferred context source is now the lifecycle checkpoint.
 
 This is a source-level call-graph finding, not a claim about all possible external callers.
 
@@ -108,32 +107,31 @@ This is a source-level call-graph finding, not a claim about all possible extern
 - `InMemoryCheckpointStore` stores `AgentContext` object references in a `CopyOnWriteArrayList`; it does not serialize a stable payload.
 - Cache IDs are held in a separate `cacheRefs` map keyed only by execution ID. A new non-empty list replaces the previous value; an empty list does not clear an older value.
 - The context history and cache reference snapshot are not one atomic record or versioned together.
-- `InMemoryExecutionCheckpointStore` stores Runtime checkpoint objects in process-local `CopyOnWriteArrayList` values. It has no persistence/restart guarantee and does not enforce sequence, unique IDs or idempotency.
+- `InMemoryExecutionCheckpointStore` stores Runtime checkpoint objects in process-local `CopyOnWriteArrayList` values. It rejects duplicate checkpoint IDs within one execution (added in Runtime PR #220), but the Runtime record has no sequence field and the store has no persistence/restart guarantee.
 - Both implementations are annotated as CDI application-scoped in the inspected source, but application scope does not make them durable across process restart.
 
-The current Runtime code therefore supports in-process snapshots, not crash-safe recovery.
+The current default Runtime code therefore supports in-process snapshots, not crash-safe recovery. Runtime checkpoint IDs are unique per execution after PR #220, but the Runtime-local model still has no monotonic sequence or durable idempotency contract.
 
 ## 4. Runtime lifecycle and cancellation consumers
 
 | Type | Source | Observed behavior / consumers |
 |---|---|---|
-| `AgentExecutionService` | Runtime: `.../execution/AgentExecutionService.java` | Creates and reconstructs `DefaultAgentExecution`; resume reads legacy AgentContext store |
+| `AgentExecutionService` | Runtime: `.../execution/AgentExecutionService.java` | Creates and reconstructs `DefaultAgentExecution`; resume prefers lifecycle checkpoint context and falls back to legacy AgentContext store |
 | `DefaultAgentExecution` | Runtime: `.../execution/DefaultAgentExecution.java` | Drives ReAct asynchronously; owns public pause/resume/cancel methods; callback completion/failure updates status |
 | `ExecutionStateStore` | Runtime: `.../execution/ExecutionStateStore.java` | Runtime state API for phase, status, checkpoint, completion and failure |
-| `DefaultExecutionStateStore` | Runtime: `.../execution/DefaultExecutionStateStore.java` | In-memory state map; transitionStatus validates expected status and transition table; changeStatus and fail have separate unchecked mutation paths |
+| `DefaultExecutionStateStore` | Runtime: `.../execution/DefaultExecutionStateStore.java` | In-memory state map; transitionStatus and fail validate lifecycle transitions; changeStatus remains an unchecked hydration/restore mutation |
 | `ExecutionLifecycleRules` | Runtime: `.../execution/ExecutionLifecycleRules.java` | Runtime-specific transition table; notably permits FAILED/ERROR/TIMEOUT → RUNNING, so those states are retryable rather than terminal in this model |
 | `AgentExecutionState` | Runtime: `.../execution/AgentExecutionState.java` | In-memory projection of status, phase, attempt, iteration, checkpoint ID, timestamps, deadline and idempotency metadata |
 
 ### Observed lifecycle gaps
 
-- `DefaultExecutionStateStore.fail` writes FAILED directly rather than routing through `ExecutionLifecycleRules.requireTransition`.
-- `changeStatus` writes an arbitrary status; its constructor/hydration use should be separated from live transition authority.
-- `DefaultAgentExecution.pause` checkpoints and transitions RUNNING → PAUSED but does not signal or suspend the active ReAct/model/tool operation.
-- `resume` changes PAUSED → RUNNING but does not resume the suspended loop.
-- `cancel` changes status but does not visibly propagate a cancellation token to ReAct, model streaming or tool execution.
-- The asynchronous listener's `onDone` path sets the local status to COMPLETED and then calls the state store's validated completion path. If cancellation won first, this can attempt an invalid terminal transition from CANCELLED.
-- `onError`, outer exception handling and completion callbacks are separate paths; terminal outcome arbitration is not centralized in the inspected class.
-- The execution budget contains a maximum duration, but the inspected ReAct bridge does not connect it to a Framework cancellation/deadline token.
+- `DefaultExecutionStateStore.fail` now routes live failure through `ExecutionLifecycleRules.requireTransition`; duplicate failure callbacks are idempotent.
+- `changeStatus` writes an arbitrary status and should remain restricted to explicit hydration/restore paths rather than being used as a general live-transition API.
+- `DefaultAgentExecution.pause` transitions RUNNING → PAUSED and checkpoints, but does not suspend or interrupt an in-flight ReAct/model/tool operation at a cooperative safe point.
+- `resume` changes PAUSED → RUNNING but does not restart the suspended/reconstructed ReAct loop.
+- `cancel` transitions to CANCELLED, signals the Runtime `tech.kayys.andalus.tool.CancellationToken` wired into the ReAct agent, and completes the active future exceptionally. This is distinct from Framework's invocation-level cancellation token; provider/tool-specific interruption still needs conformance tests.
+- Completion/failure callbacks now preserve an already committed CANCELLED or COMPLETED state. Race behavior still needs focused tests for cancel-vs-complete, cancel-vs-tool-return and duplicate callbacks.
+- The execution budget contains a maximum duration, but the inspected ReAct bridge does not connect it to a Framework invocation deadline/cancellation contract.
 
 These observations identify implementation paths to test; they do not establish behavior for every provider implementation.
 
@@ -267,3 +265,51 @@ The Runtime repository already contains a versioned, allow-listed codec stack; t
 - Focused tests cover context/envelope round-trip, unknown schema rejection, and encoded-value persistence.
 
 This is meaningful existing implementation and should be reused. The remaining gap is integration: `AgentExecutionService.resume` still loads AgentContext directly from the legacy Framework Runtime-SPI `CheckpointStore`; the encoded Runtime store is a separate lifecycle path, and no adapter from the Runtime's encoded envelope to Framework `andalus-execution-api`'s immutable byte-payload checkpoint contract has been confirmed. The current map therefore recommends an explicit adapter/migration with a compatibility window, not a second codec implementation or an immediate deletion of the legacy resume contract.
+## 11. Current-source correction — 2026-11-30
+
+This section supersedes earlier statements in this document where the source has since changed or was previously misread. Current revisions inspected:
+
+- Runtime: `andalus-ai/andalus` main at `ecdd3801c11e6bd6ccd20408fec8df9cbc8a15b1`.
+- Framework: `andalus-ai/andalus-framework` main at `73b63ba5feb398bd56e061aab866a158c3ce6763`.
+
+### Confirmed current resume precedence
+
+`AgentExecutionService.resume(executionId, caller)` now:
+
+1. Resolves the Runtime `ExecutionCheckpointStore` and loads its latest checkpoint.
+2. Uses `ExecutionCheckpoint.context()` when that record exists.
+3. Falls back to the Framework Runtime-SPI `CheckpointStore.load(executionId)` only when no Runtime lifecycle checkpoint exists.
+4. Uses lifecycle checkpoint metadata for tenant/user/agent/principal ownership verification. A legacy context-only fallback has no such metadata and remains restricted by the existing anonymous compatibility rule.
+5. Constructs `DefaultAgentExecution`, whose constructor hydrates status from the Runtime checkpoint when present.
+
+This means the Runtime lifecycle checkpoint is the preferred context-restoration record today. The legacy AgentContext store is still written for compatibility and fallback, but it is no longer the first-choice resume source.
+
+### Current write ordering and failure boundary
+
+The ReAct checkpoint bridge first calls `DefaultExecutionStateStore.checkpoint`, which saves the Runtime lifecycle checkpoint, updates in-memory state, and records the checkpoint event when configured. It then writes the same context to the legacy Framework Runtime-SPI store. These are sequential operations, not one transaction.
+
+During `pause()`, Runtime transitions RUNNING → PAUSED before writing the lifecycle checkpoint and legacy context snapshot. A failed checkpoint write can therefore leave in-memory status PAUSED without a corresponding durable record. A failure in the second legacy write leaves the lifecycle checkpoint available but the compatibility copy stale. No cross-store reconciliation transaction is present.
+
+### Current pause, resume and cancellation semantics
+
+- `pause()` is checkpoint-plus-status transition; it does not suspend or interrupt an in-flight ReAct/model/tool operation at a cooperative safe point.
+- `resume()` changes PAUSED → RUNNING. `AgentExecutionService.resume` reconstructs the execution and calls this status transition, but the inspected service does not restart the ReAct loop or call `execute()` as part of resume.
+- `cancel()` transitions the state to CANCELLED, calls the Runtime `tech.kayys.andalus.tool.CancellationToken`, and completes the active future exceptionally. The token is passed into the ReAct agent. This is not evidence that Framework's invocation-level `ExecutionContext` cancellation token is wired through the entire runtime/provider stack; provider/tool-specific interruption still needs conformance tests.
+- `DefaultExecutionStateStore.fail` now uses the lifecycle transition validator. `changeStatus` remains an unchecked state mutation used for hydration/restore and should not become a general live-transition API.
+- Completion/failure callbacks now preserve an already committed CANCELLED or COMPLETED state. Focused race tests are still required for cancel-vs-complete, cancel-vs-tool-return and duplicate callbacks.
+
+### Current Runtime in-memory checkpoint guarantees
+
+Runtime PR #220 added per-execution duplicate checkpoint-ID rejection with synchronized check-and-add. The Runtime checkpoint model still has no sequence field, so the store cannot enforce the Framework API's monotonic sequence contract. Its latest lookup remains append-order based and the adapter remains process-local.
+
+### Checkpoint FQN collision remains unresolved
+
+Runtime Core's POM directly depends on both `andalus-runtime-spi` and `andalus-engine`. Both artifacts still declare `tech.kayys.andalus.execution.CheckpointStore` with incompatible method shapes (`String/AgentContext` versus `UUID/ExecutionSnapshot`). `EngineSnapshotStore` now exists under `tech.kayys.andalus.engine.snapshot`, but the old engine declaration file remains in source. This confirms dependency-level exposure to the duplicate FQN; resolved dependency-tree/JAR inspection is still required before choosing the compatibility migration.
+
+### Remaining safe migration prerequisites
+
+- Build and test the Runtime checkpoint codec against a versioned DTO; do not serialize arbitrary `AgentContext` object graphs using unrestricted Jackson default typing or Java serialization.
+- Add characterization tests for lifecycle-first resume, legacy fallback, dual-write partial failure, PAUSED-without-checkpoint, cancellation races and restart behavior.
+- Map artifact/resource references, request/response polymorphism, arbitrary context values, history normalization and cache references before implementing the codec.
+- Keep the Framework execution checkpoint envelope and Runtime AgentContext codec responsibilities separate. Do not collapse the state checkpoint API or harness journal snapshots into the same store without evidence.
+- Resolve the duplicate `CheckpointStore` FQN with explicit artifact/JAR and downstream consumer evidence; do not rely on classpath order or add a same-FQN compatibility alias.
