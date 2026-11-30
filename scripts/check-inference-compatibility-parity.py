@@ -41,6 +41,16 @@ def compare_tree(source: Path, canonical: Path, label: str) -> int:
     for relative in missing:
         failures.append(f"{label}: missing canonical counterpart: {relative}")
 
+    # The API intentionally owns one additional type that is not part of the
+    # Harness compatibility surface. Any other API-only source needs review.
+    api_only = sorted(set(canonical_files) - set(source_files))
+    expected_api_only = ["InferenceMetadata.java"]
+    if api_only != expected_api_only:
+        failures.append(
+            f"{label}: unexpected API-only source set {api_only}; "
+            f"expected {expected_api_only}"
+        )
+
     for relative in sorted(set(source_files) & set(canonical_files)):
         if source_files[relative].read_bytes() != canonical_files[relative].read_bytes():
             failures.append(f"{label}: compatibility copy differs: {relative}")
