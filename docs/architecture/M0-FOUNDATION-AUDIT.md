@@ -1205,3 +1205,36 @@ This pass inspected the current default-branch README, AGENTS.md, DEVELOPMENT_GU
 ### 10.5 Acceptance rule
 
 No module split, contract deletion, new registry, or replacement execution abstraction is authorized by this audit alone. Each implementation change must cite the affected public contracts, consumers, compatibility impact, regression tests and migration path. This preserves the existing useful architecture while making consolidation evidence-driven.
+
+
+### 10.6 Inference duplication: stronger finding after direct source comparison
+
+A direct fetch of the two implementation paths shows that the duplicate classes are not merely similar:
+
+- `framework/andalus-inference-api/src/main/java/tech/kayys/andalus/harness/inference/planning/DefaultInferencePlanner.java`
+- `framework/andalus-harness/src/main/java/tech/kayys/andalus/harness/inference/planning/DefaultInferencePlanner.java`
+
+Both currently have the same Git blob SHA: `d8604950d356640a1834533bd987a0327fb0ce16`.
+
+Likewise:
+
+- `framework/andalus-inference-api/src/main/java/tech/kayys/andalus/harness/inference/DefaultInferenceRuntime.java`
+- `framework/andalus-harness/src/main/java/tech/kayys/andalus/harness/inference/DefaultInferenceRuntime.java`
+
+Both currently have the same Git blob SHA: `9441dd71fcee725bbff3366b068238fdf0889c7f`.
+
+The harness POM also declares a compile dependency on `andalus-inference-api`, while the harness source tree contains these same fully qualified class names. The Inference API README states that inference classes were moved from the harness and that the harness depends on the focused module for compatibility.
+
+**Revised severity: P0 consolidation defect / duplicate-class packaging risk.** This is stronger than ordinary code duplication: both artifacts can contain identical binary class names, and the harness source definitions shadow/conflict with the dependency classes at compile/runtime classpath boundaries. The exact consumer impact must still be confirmed with Maven compilation, JAR inspection and downstream dependency tests.
+
+**Required remediation sequence (do not delete source files blindly):**
+
+1. Inspect the complete inference source inventory in both modules, not only the two representative classes.
+2. Confirm the intended canonical ownership is `andalus-inference-api`, consistent with its README and harness POM dependency direction.
+3. Search all harness and downstream source imports, tests, reflection/configuration references and serialized type names.
+4. Remove the duplicate harness source definitions in a dedicated change, retaining package/type names in the inference API artifact.
+5. Add a packaging regression check that asserts each inference FQN is present exactly once across the published harness + inference API artifacts/classpath.
+6. Run focused tests for `andalus-inference-api` and `andalus-harness`, then the Framework reactor and Runtime compatibility build.
+7. Verify the harness artifact retains transitive binary compatibility for existing consumers; document that direct consumers should depend on `andalus-inference-api`.
+
+No source deletion is included in this audit PR because the Maven and downstream compatibility checks have not yet been run.
