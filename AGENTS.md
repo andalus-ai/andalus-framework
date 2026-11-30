@@ -172,3 +172,12 @@ Before changing provider/model discovery or inference candidate population, read
 - Health-aware planning may exclude unhealthy candidates for unpinned AUTO/ADAPTIVE selection. An explicit model/provider pin that is unhealthy must fail with provider-unavailable; never substitute another provider.
 - Apply the same health contract, policy, planner filtering, dispatch guard, and tests in both `andalus-inference-api` and `andalus-harness`.
 - Provider-wide health is not model-specific readiness. Do not claim every model is healthy because its provider is healthy; add a distinct model-scoped contract only when a real use case requires it.
+
+## API compatibility and dependency governance
+
+Follow `docs/governance/API_COMPATIBILITY_AND_DEPENDENCY_GOVERNANCE.md` for public API classification, compatibility review, dependency direction, Maven enforcement rollout, and coordinated Framework/Runtime releases.
+
+- Treat public APIs, SPIs, serialized events/schemas, configuration, and persisted representations as compatibility-sensitive.
+- Framework must remain independent of the Runtime repository and keep infrastructure/vendor types out of neutral contracts.
+- Do not introduce speculative global Maven bans before M0 inventories module categories and existing dependency conflicts.
+- Record compatibility impact, downstream consumers, migration guidance, and conformance tests in every public-contract change.
