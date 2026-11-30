@@ -75,4 +75,17 @@ Rejected as a default architecture. Parallel paths create uncertainty about whic
 
 ## Current implementation status
 
-This ADR records a proposed ownership model and investigation checklist. A source-level migration proposal now renames the unused engine-local `CheckpointStore` declaration to `EngineSnapshotStore` and changes its latest lookup to `Optional`; it does not alter checkpoint payload models or runtime recovery paths. The change must be reviewed as a public API rename and validated by CI. The broader migration remains blocked on the repository-wide consumer map, payload/serialization comparison, recovery-flow tests and clean framework/runtime builds.
+The engine's duplicate `tech.kayys.andalus.execution.CheckpointStore` declaration has been removed in the current migration proposal. The engine-local snapshot port is represented by the distinct `tech.kayys.andalus.engine.snapshot.EngineSnapshotStore`, whose latest lookup returns `Optional<ExecutionSnapshot>`; no same-FQN compatibility alias is retained.
+
+The source audit found no production import, implementation, construction or call site for the old engine-local `CheckpointStore` within this Framework repository. An organization-wide public code search for the exact FQN found only Framework audit documents, not downstream product repositories. This is useful evidence, but it does not establish that no external consumer has ever compiled against or published the old engine API.
+
+The change is therefore proposed as a removal of an unused, conflicting pre-1.0 API declaration, not as a proven zero-impact binary change. Before merge, review published package/release history and external consumer expectations. If the artifact has been consumed externally, document the versioning decision and migration note rather than reintroducing the same FQN as an alias.
+
+The Runtime-SPI `CheckpointStore` remains untouched because the Runtime execution-recovery path has a confirmed consumer. The new `EngineSnapshotStore` currently has no production consumer or implementation found in the Framework source search; retain it only as the explicitly owned engine snapshot extension point, and revisit whether it is needed if no concrete engine persistence use-case emerges. Packaged-artifact/classpath verification and clean Framework/Runtime builds remain required before this ADR can be marked implemented.
+
+
+### Runtime consumer confirmation (2026-11-30)
+
+The Runtime Core POM directly depends on both `andalus-runtime-spi` and `andalus-engine`. The latter dependency must not be removed wholesale: Runtime's `DefaultExecutionEngine` implements the Framework-owned `tech.kayys.andalus.execution.ExecutionEngine` contract and uses the associated `ExecutionResult`/execution model types from that artifact. The correction is narrowly scoped to deleting the stale, unused `tech.kayys.andalus.execution.CheckpointStore` declaration from `andalus-engine`.
+
+The Runtime-SPI checkpoint contract remains live: Runtime's `AgentExecutionService` injects `CheckpointStore`, and Runtime's `InMemoryCheckpointStore` implements its `String executionId ↔ AgentContext` semantics. The Runtime-local `ExecutionCheckpointStore` remains a separate lifecycle persistence model. The engine-local `EngineSnapshotStore` has no production consumer found in the current source map; it is retained for now as a distinct engine snapshot port, not treated as the Runtime recovery store.
