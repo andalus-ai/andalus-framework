@@ -67,35 +67,35 @@ class StdioMcpToolClientMultiplexingTest {
                 String line;
                 while ((line = in.readLine()) != null) {
                     Map<String, Object> request = mapper.readValue(line,
-                        new com.fasterxml.jackson.core.type.TypeReference<>() {});
-                Object id = request.get("id");
-                String method = String.valueOf(request.get("method"));
-                if (id == null) continue;
-                if ("initialize".equals(method)) {
-                    write(mapper, Map.of("jsonrpc", "2.0", "id", id,
-                        "result", Map.of("protocolVersion", "2024-11-05", "capabilities", Map.of(),
-                            "serverInfo", Map.of("name", "test", "version", "1"))));
-                } else if ("tools/list".equals(method)) {
-                    write(mapper, Map.of("jsonrpc", "2.0", "id", id,
-                        "result", Map.of("tools", List.of(Map.of("name", "echo", "description", "Echo",
-                            "inputSchema", Map.of("type", "object"))))));
-                } else if ("tools/call".equals(method)) {
-                    @SuppressWarnings("unchecked")
-                    Map<String, Object> params = (Map<String, Object>) request.get("params");
-                    @SuppressWarnings("unchecked")
-                    Map<String, Object> arguments = (Map<String, Object>) params.get("arguments");
-                    Thread worker = new Thread(() -> {
-                        try {
-                            Thread.sleep(((Number) arguments.getOrDefault("delayMs", 0)).longValue());
-                            write(mapper, Map.of("jsonrpc", "2.0", "id", id,
-                                "result", Map.of("content", List.of(Map.of("type", "text",
-                                    "text", String.valueOf(arguments.get("label")))))));
-                        } catch (Exception ignored) { }
-                    });
-                    worker.setDaemon(true);
-                    worker.start();
+                            new com.fasterxml.jackson.core.type.TypeReference<>() {});
+                    Object id = request.get("id");
+                    String method = String.valueOf(request.get("method"));
+                    if (id == null) continue;
+                    if ("initialize".equals(method)) {
+                        write(mapper, Map.of("jsonrpc", "2.0", "id", id,
+                                "result", Map.of("protocolVersion", "2024-11-05", "capabilities", Map.of(),
+                                        "serverInfo", Map.of("name", "test", "version", "1"))));
+                    } else if ("tools/list".equals(method)) {
+                        write(mapper, Map.of("jsonrpc", "2.0", "id", id,
+                                "result", Map.of("tools", List.of(Map.of("name", "echo", "description", "Echo",
+                                        "inputSchema", Map.of("type", "object"))))));
+                    } else if ("tools/call".equals(method)) {
+                        @SuppressWarnings("unchecked")
+                        Map<String, Object> params = (Map<String, Object>) request.get("params");
+                        @SuppressWarnings("unchecked")
+                        Map<String, Object> arguments = (Map<String, Object>) params.get("arguments");
+                        Thread worker = new Thread(() -> {
+                            try {
+                                Thread.sleep(((Number) arguments.getOrDefault("delayMs", 0)).longValue());
+                                write(mapper, Map.of("jsonrpc", "2.0", "id", id,
+                                        "result", Map.of("content", List.of(Map.of("type", "text",
+                                                "text", String.valueOf(arguments.get("label")))))));
+                            } catch (Exception ignored) { }
+                        });
+                        worker.setDaemon(true);
+                        worker.start();
+                    }
                 }
-            }
             }
         }
 
