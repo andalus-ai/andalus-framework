@@ -30,6 +30,12 @@
         </dependency>
 
         <dependency>
+            <groupId>tech.kayys.andalus</groupId>
+            <artifactId>andalus-tool</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+
+        <dependency>
             <groupId>jakarta.enterprise</groupId>
             <artifactId>jakarta.enterprise.cdi-api</artifactId>
         </dependency>
