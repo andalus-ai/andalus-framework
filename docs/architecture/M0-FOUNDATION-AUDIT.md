@@ -1238,3 +1238,25 @@ The harness POM also declares a compile dependency on `andalus-inference-api`, w
 7. Verify the harness artifact retains transitive binary compatibility for existing consumers; document that direct consumers should depend on `andalus-inference-api`.
 
 No source deletion is included in this audit PR because the Maven and downstream compatibility checks have not yet been run.
+
+
+### 10.7 Package-level inventory and test ownership follow-up
+
+A further targeted source search confirms the duplicate is broader than the two implementation classes:
+
+- `InferenceStatus.java` exists in both modules with the same blob SHA (`3cf839e6b5191ff6a3633ba4cbb022e4f6cbe5fb`).
+- `InferenceRuntime.java` exists in both modules with the same blob SHA (`4b57e446c20d974444427d54a4ae62778c1a65c0`).
+- `ProviderHealthPlanningTest.java` exists in both test trees with the same blob SHA (`799beee6e360efae5792ff700f60846ebbe62299`).
+- `InferenceCandidateMetadataTest.java` exists in both test trees with the same blob SHA (`e10e21cb7c128c904910679627b7ddf6cbc382b2`).
+- The API module also owns `InferenceMetadata.java`; inventory differences mean files must be compared by relative path and fully qualified name, not by deleting a directory wholesale.
+
+The Harness POM declares `andalus-inference-api` as a compile dependency. The API POM has no runtime dependencies and only JUnit for tests. This supports the intended dependency direction: inference API is foundational; harness consumes it.
+
+**Revised consolidation scope:** remove duplicate inference production sources and duplicate inference unit tests from `andalus-harness` only after a complete manifest comparison, retaining harness-specific integration tests (for example `InferenceIntegrationTest`) where they exercise harness composition rather than re-test API behavior.
+
+**Test ownership:**
+- Planner/runtime contracts and deterministic inference behavior belong in `andalus-inference-api`.
+- Harness integration tests belong in `andalus-harness` only when they cover harness-specific lifecycle, governance, context or orchestration integration.
+- Provider bridge tests remain in their provider-bridge modules.
+
+**Why no source deletion yet:** GitHub code-search path results and selected file hashes are not a complete filesystem manifest, and no Maven build or JAR inspection has run. Deleting based on this partial inventory could leave an untracked duplicate type or remove a harness-specific behavior test. The next implementation change must be driven by an exhaustive manifest and validated with the focused Maven reactor.
