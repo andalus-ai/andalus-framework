@@ -39,6 +39,8 @@ This file applies to the entire Andalus Framework repository. Read `DEVELOPMENT_
 - Add compatibility/conformance tests for implementations of public SPIs.
 - Test lifecycle transitions, cancellation, serialization compatibility, error semantics and extension discovery where relevant.
 - Treat public interfaces, events, schemas and persisted representations as compatibility-sensitive.
+- Record every new public API/SPI and adapter-owned extension point in `docs/governance/api-surface-inventory.json`; use `kind: adapter-spi` for integration ports and keep new surfaces at `status: candidate` until package-level compatibility and release policy are reviewed.
+- Do not infer that an entire transport/adapter module is a stable contract module merely because it exposes a public SPI; classify the extension point and its compatibility scope explicitly.
 - Prefer additive evolution and deprecation windows. Document breaking changes and provide migration guidance.
 - Do not remove or weaken tests to make the build pass.
 
