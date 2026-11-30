@@ -89,3 +89,8 @@ The Runtime-SPI `CheckpointStore` remains untouched because the Runtime executio
 The Runtime Core POM directly depends on both `andalus-runtime-spi` and `andalus-engine`. The latter dependency must not be removed wholesale: Runtime's `DefaultExecutionEngine` implements the Framework-owned `tech.kayys.andalus.execution.ExecutionEngine` contract and uses the associated `ExecutionResult`/execution model types from that artifact. The correction is narrowly scoped to deleting the stale, unused `tech.kayys.andalus.execution.CheckpointStore` declaration from `andalus-engine`.
 
 The Runtime-SPI checkpoint contract remains live: Runtime's `AgentExecutionService` injects `CheckpointStore`, and Runtime's `InMemoryCheckpointStore` implements its `String executionId ↔ AgentContext` semantics. The Runtime-local `ExecutionCheckpointStore` remains a separate lifecycle persistence model. The engine-local `EngineSnapshotStore` has no production consumer found in the current source map; it is retained for now as a distinct engine snapshot port, not treated as the Runtime recovery store.
+
+
+### Validation note (2026-11-30)
+
+The lease-observability characterization test now waits for the structured `RENEWAL_SUCCEEDED` observation, not merely for the fake lease manager's renewal method to begin. The latter signalled before the handler emitted the observation and allowed the task to finish/cancel the scheduler first, making the assertion race-dependent. This is a test synchronization correction; production lease behavior is unchanged.
