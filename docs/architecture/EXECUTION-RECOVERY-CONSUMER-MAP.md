@@ -243,3 +243,15 @@ The consumer map is implementation-ready only when all checkpoint and lifecycle 
 - Characterization and conformance tests that run successfully in both repositories.
 
 Until then, this map is a targeted source-level inventory. It intentionally does not authorize deleting or renaming public APIs.
+
+
+## 8. Checkpoint FQN remediation and retained engine dependency (2026-11-30)
+
+The Runtime Core POM directly depends on both Framework artifacts: `andalus-runtime-spi` and `andalus-engine`.
+
+- Runtime's `AgentExecutionService` injects the Runtime-SPI `tech.kayys.andalus.execution.CheckpointStore`; Runtime's `InMemoryCheckpointStore` implements its `String executionId ↔ AgentContext` contract.
+- Runtime's `DefaultExecutionEngine` implements the Framework engine's `tech.kayys.andalus.execution.ExecutionEngine` and consumes its execution result/status model. Therefore the `andalus-engine` artifact remains a valid direct dependency.
+- The engine artifact's separate `tech.kayys.andalus.execution.CheckpointStore` declaration, whose methods use `UUID` and `ExecutionSnapshot`, has no production implementation or call site in the inspected Framework/Runtime source. Draft PR #299 removes only this stale declaration and adds a packaged-JAR guard; it does not remove the `andalus-engine` artifact or the Runtime-SPI checkpoint contract.
+- The distinct `EngineSnapshotStore` is retained but has no production consumer found in the current map. Its future value should be revisited separately rather than conflated with the live Runtime-SPI resume path.
+
+The removal remains subject to external artifact-consumer/version compatibility review and a successful full Framework build plus packaged-artifact check.
