@@ -10,11 +10,19 @@ This review separates module naming from actual dependency direction. CI generat
 |---|---|---|---|
 | andalus-inference-api | Contract candidate | Its POM currently has no production dependencies on other Framework modules. | Keep as a strong candidate for a stable, provider-neutral API boundary. |
 | andalus-execution-api | Contract candidate | Depends on communication and security API modules. | Plausible contract-to-contract dependency; verify package exports and semantic ownership. |
-| andalus-runtime-spi | Review required | Its POM depends on andalus-core, andalus-agent, andalus-tool, andalus-provider. This is wider than a low-level, implementation-independent SPI boundary. | Identify actual provider extension points; extract only minimal interfaces/value types into a lower-level contract module if usage confirms the need. |
-| andalus-spi | Review required | Depends on andalus-extension, Mutiny, Jackson databind, and YAML. The dependency direction and runtime/library weight deserve scrutiny for a generic SPI. | Inspect public signatures and consumers; separate serialization/reactive adapters from minimal SPI contracts where beneficial. |
+| andalus-runtime-spi | Runtime integration contract | Its POM depends on andalus-core, andalus-agent, andalus-tool, andalus-provider. Source signatures consume AgentDefinition, AgentContext/AgentResponse, Tool/ToolInvocation/ToolResult/CancellationToken and provider ChatMessage types. | Keep these dependencies while those types remain in public signatures. Treat this as a higher-level runtime integration SPI, not a minimal foundational SPI. Revisit only with a consumer-backed contract extraction. |
+| andalus-spi | Shared extension SPI | Mutiny is used directly in public Uni/Multi signatures; andalus-extension supplies public resource/version contracts. Jackson databind and YAML were declared but were not used by the module's source (the Manifest interface contained stale parser imports only). | Retain Mutiny and andalus-extension. Remove unused Jackson databind/YAML compile dependencies and stale imports. Keep parsing/serialization in implementation or adapter modules. |
 | andalus-schemas module path | Contract/schema candidate | Its actual artifactId is andalus-client-schemas, not andalus-schemas. | Keep module paths and artifact coordinates distinct in inventories; correct the provisional API manifest. |
 
-The concern is not that these dependencies are necessarily invalid. It is that the word SPI currently suggests a narrower dependency promise than the POM expresses. Public contract modules should avoid forcing consumers to pull broad orchestration, provider, or serialization implementations unless those dependencies are genuinely part of the contract.
+The concern is not that all SPI dependencies are necessarily invalid. A dependency is justified when a public signature exposes that type; it is unnecessary when it exists only as an unused compile dependency. Module names alone do not establish correct dependency direction.
+
+### Source evidence and boundary decision
+
+The andalus-runtime-spi source references the four declared Framework modules through public contracts. Removing those dependencies without first relocating the referenced types would make the SPI less usable or break its public API. This PR therefore does not split or rename that artifact.
+
+The andalus-spi source uses Mutiny in AgentSkill, WorkflowBackend, InferenceBackend and SkillRegistry. That is an intentional API-level dependency today. In contrast, Manifest is a value contract extending Resource; its Jackson/YAML imports were unused, and it contains no parsing implementation. Removing those two dependencies narrows the compile/runtime graph without changing public method signatures.
+
+A future, separately reviewed design may offer a JDK-only asynchronous SPI variant, but converting Mutiny signatures is an API migration and is not part of this cleanup.
 
 ## Runtime
 
@@ -37,8 +45,8 @@ The concern is not that these dependencies are necessarily invalid. It is that t
 
 ## Evidence and limitations
 
-The POMs cited above were inspected directly. CI additionally generates:
+The POMs and cited Java sources were inspected directly. CI additionally generates:
 - first-party-dependency-graph.json and first-party-dependency-graph.md: direct first-party declarations found by scanning Maven POMs;
 - dependency-tree.txt and effective-pom.xml: Maven resolution evidence, where the workflow can resolve dependencies.
 
-The Python graph does not resolve properties, parent dependency management, transitive dependencies, or cross-repository artifacts. It must not be used alone to assert that a module is dependency-free or that a particular version is resolved.
+The Python graph does not resolve properties, parent dependency management, transitive dependencies, or cross-repository artifacts. It must not be used alone to assert that a module is dependency-free or that a particular version is resolved. This source review is targeted; the full external consumer and binary-compatibility graph remains incomplete.
