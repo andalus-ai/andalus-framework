@@ -155,3 +155,12 @@ The reports are uploaded as a short-lived CI artifact (`framework-dependency-gov
 This is not yet an API compatibility gate, a complete SBOM, or proof that every module resolved successfully. Review the artifact logs and compare the captured graph with the M0 module inventory before promoting any check to blocking status.
 
 The repository already has a targeted Maven Enforcer rule against `tech.kayys.gamelan:gamelan-engine-core`. Preserve that existing guard. Broader convergence, upper-bound, and banned-dependency rules should be introduced only after their module-specific scope and current exceptions are verified.
+
+
+## Provisional API surface inventory and automated consistency check
+
+A first-pass inventory is maintained in `docs/governance/api-surface-inventory.json`. It lists explicit API/SPI/schema module candidates and is intentionally marked provisional. Module membership is evidence for a candidate boundary, not a blanket declaration that every class or package is public.
+
+CI runs `scripts/verify-api-surface-inventory.py` to ensure each listed module remains declared in the designated Maven reactor and its artifactId still matches the module POM. This catches inventory drift; it does not detect binary or source incompatibility.
+
+There are currently no published GitHub Releases to serve as a trustworthy prior-version API baseline. Therefore Revapi/japicmp comparison remains deferred until a reviewed baseline artifact and package-level public API inventory exist. Keep compatibility reporting non-blocking until then.
