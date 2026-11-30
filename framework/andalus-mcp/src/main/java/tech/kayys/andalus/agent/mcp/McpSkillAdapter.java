@@ -1,7 +1,7 @@
 package tech.kayys.andalus.agent.mcp;
 
 import io.smallrye.mutiny.Uni;
-import tech.kayys.wayang.agent.spi.AgentSkill;
+import tech.kayys.andalus.agent.spi.AgentSkill;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
