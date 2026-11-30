@@ -181,3 +181,12 @@ Follow `docs/governance/API_COMPATIBILITY_AND_DEPENDENCY_GOVERNANCE.md` for publ
 - Framework must remain independent of the Runtime repository and keep infrastructure/vendor types out of neutral contracts.
 - Do not introduce speculative global Maven bans before M0 inventories module categories and existing dependency conflicts.
 - Record compatibility impact, downstream consumers, migration guidance, and conformance tests in every public-contract change.
+
+
+## Inference compatibility-copy guardrail
+
+- `andalus-harness` currently carries compatibility copies of the provider-neutral inference package. Keep those copies byte-for-byte aligned with `andalus-inference-api` while that compatibility arrangement remains approved.
+- Run `python3 scripts/check-inference-compatibility-parity.py` after changing inference production sources or the shared planning tests. CI runs this check before the Maven build.
+- After packaging, run `python3 scripts/check-inference-artifact-compatibility.py` to verify the compiled compatibility classes and detect duplicate entries inside either JAR. This does not replace downstream dependency-tree/classpath validation.
+- Keep Harness-specific integration/runtime tests distinct; do not force test-tree symmetry.
+- Do not delete or relocate compatibility classes until the M0/M1 inference migration plan and an ADR document artifact/JAR evidence, downstream consumers, source/binary/serialization compatibility, deprecation window and migration path.
