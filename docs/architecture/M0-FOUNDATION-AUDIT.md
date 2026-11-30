@@ -100,13 +100,46 @@ Keep separate registries where their semantics differ (plugins, local agents, A2
 5. ADR decisions for descriptor/capability ownership, extension lifecycle, and execution invocation/delegation boundary where existing ADRs do not already decide them.
 6. A sequenced M1 implementation plan with acceptance tests and migration compatibility policy.
 
-## 6. M1 implementation direction (provisional until M0 evidence is complete)
+## 6. M0/M1 implementation plan (parallel, evidence-gated)
+
+Implementation and documentation proceed together. Each change must update this plan with its evidence, compatibility impact and actual validation result. Do not block safe guardrails on completion of the entire M0 audit, but do not make irreversible public API moves before the relevant evidence is available.
+
+### M0.3 — Inference compatibility guardrails (in progress)
+
+1. Keep `andalus-inference-api` as the preferred canonical home for new portable inference contracts; treat `andalus-harness` copies as an explicitly acknowledged compatibility surface until a release/migration decision is approved.
+2. Add `scripts/check-inference-compatibility-parity.py` to compare every Java production source under the Harness inference package with its API counterpart and to compare the three intentionally shared planner tests.
+3. Run the parity check in CI before expensive repository bootstrapping/build steps so drift is detected early.
+4. Preserve module-specific Harness integration/runtime tests; do not duplicate or remove them merely to equalize test trees.
+5. Add artifact-level verification: `scripts/check-inference-artifact-compatibility.py` inspects the packaged Harness and Inference API JARs, verifies the shared inference class bytecode matches, checks for duplicate class entries inside either JAR, and reports the intentional cross-artifact FQN overlap separately. Resolved consumer classpath/dependency-tree analysis remains a separate follow-up.
+
+**Acceptance:** the parity script passes on the current source tree; CI invokes it; a deliberate one-sided edit or missing counterpart causes a non-zero exit; no public type or artifact coordinate changes in this stage.
+
+### M0.4 — Compatibility and ownership decision
+
+1. Inventory direct and transitive consumers in Framework and Runtime, including imports, reflection/configuration references, serialization names and published artifact consumers where evidence is available.
+2. Build `andalus-inference-api` and `andalus-harness`; inspect JAR contents and Maven dependency trees using the supported JDK/Maven toolchain.
+3. Decide explicitly whether Harness is (a) a self-contained compatibility artifact, (b) a deprecated compatibility facade over the API, or (c) a consumer that stops packaging duplicate FQNs in a versioned migration.
+4. Record source, binary and serialized compatibility, deprecation window, target removal release and migration examples in an ADR before changing ownership.
+
+**Acceptance:** reproducible build/JAR/dependency evidence, reviewed consumer map, approved ADR and a rollback/migration plan. If evidence is unavailable, retain the compatibility copies and parity gate.
+
+### M1.1 — Focused inference consolidation (conditional)
+
+1. Implement only the ownership option approved by the M0.4 ADR.
+2. Keep inference planning deterministic, exact-provider-pin semantics and unknown-aware metadata behavior unchanged.
+3. Retain API contract tests in `andalus-inference-api`; retain Harness tests only for Harness composition, governance, context and orchestration integration.
+4. Add classpath/artifact regression checks and downstream Runtime compatibility tests.
+5. Publish migration notes and deprecation annotations only where they accurately describe the selected compatibility path.
+
+**Acceptance:** focused module tests, Framework reactor, JAR duplicate-class check and Runtime compatibility build pass; no silent provider fallback or serialized/public API regression.
+
+### M1.2 — Remaining foundation work
 
 1. Consolidate existing portable contracts and lifecycle semantics; avoid new generic module names unless a clear ownership gap remains.
 2. Make extension registration/discovery deterministic and version-aware using existing extension/plugin contracts.
-3. Separate portable SPIs from Quarkus/CDI-specific lifecycle wiring where dependency inspection justifies it.
-4. Add framework-level conformance tests for extension lifecycle, agent/tool registration, invocation context propagation, cancellation, failures and shutdown.
-5. Publish a minimal extension authoring example that works without a hosted marketplace or mandatory MCP.
+3. Separate portable SPIs from Quarkus/CDI-specific lifecycle wiring only where dependency/source analysis justifies it.
+4. Add framework conformance tests for extension lifecycle, agent/tool registration, invocation context propagation, cancellation, failures and shutdown.
+5. Publish a minimal extension-authoring example that works without a hosted marketplace or mandatory MCP.
 6. Keep MCP/A2A as adapters and preserve direct in-process Java invocation for first-party integrations.
 
 ## 7. Deployment strategy (later milestones)
@@ -1155,3 +1188,134 @@ M0 remains **in progress**. The current source map now distinguishes historical 
 - Add or run pause/resume/cancellation race and process-restart tests.
 - Establish reproducible green Framework and Runtime CI baselines.
 - Approve the smallest M1 change set only after these evidence gaps are closed.
+
+
+## 10. Cross-repository M0 verification — 2026-11-30
+
+This pass inspected the current default-branch README, AGENTS.md, DEVELOPMENT_GUIDELINES.md, parent/module POMs, existing M0 audit, and targeted source-search results in both repositories. It is still a source-level inspection: no Maven build, dependency tree, test suite, or CI workflow was executed in this pass.
+
+### 10.1 Confirmed findings
+
+| ID | Severity | Finding | Evidence | Classification / next action |
+|---|---|---|---|---|
+| M0-XR-01 | P0 | The inference planner/runtime implementation is duplicated in `andalus-harness` and `andalus-inference-api`. | Both modules contain `DefaultInferencePlanner` and `DefaultInferenceRuntime`; Framework AGENTS.md explicitly records parallel compatibility copies. | Confirmed architectural duplication. Inventory FQNs, constructors, tests and consumers; select `andalus-inference-api` as canonical owner only after verifying harness consumers and binary compatibility. Replace the harness copy with a deprecated facade/adapter or remove it in a versioned migration. |
+| M0-XR-02 | P1 | Framework Java baseline is inconsistently advertised. | Root Framework POM sets `maven.compiler.release=25`; README badge says Java 21+. Runtime root POM also sets release 25. | Confirmed documentation/configuration inconsistency. Do not infer Java 21 runtime compatibility. Decide the minimum supported JDK using CI and API/source checks, then align both READMEs, POMs and release matrix. |
+| M0-XR-03 | P1 | Framework parent imports Quarkus BOM globally. | Framework root POM imports `io.quarkus.platform:quarkus-bom`; nested framework parent repeats the import. | Confirmed build-management coupling, not proof that every artifact has a Quarkus runtime dependency. Determine whether consumers inherit unwanted dependency management; move BOM ownership to integration/build parents if the published portable-consumer experience requires it. |
+| M0-XR-04 | P1 | Runtime core has a broad dependency surface, including framework contracts, Quarkus integrations and optional backend integrations. | `runtime/andalus-runtime-core/pom.xml` includes framework artifacts (`andalus-core`, `andalus-agent`, `andalus-tool`, `andalus-execution-api`, `andalus-extension`, `andalus-runtime-spi`, `andalus-observability`, `andalus-resilience`, `andalus-engine`, `andalus-harness`, `andalus-provider`, `andalus-a2a`, `andalus-plugin-spi`) alongside Quarkus, Vert.x, Mutiny, persistence/test and optional AQLI dependencies. | Confirmed broad declared dependency set; whether it is excessive requires source-usage and dependency-tree analysis. Map each dependency to imports/beans and split composition/adapter modules only where a real boundary is demonstrated. |
+| M0-XR-05 | P1 | Runtime reactor deliberately omits modules and requires separately installed Framework artifacts. | Runtime root POM comments that Framework is a standalone repository and must be installed first; it also comments out guardrails and agent-runner modules with stated reasons. | Confirmed build topology. Document the supported cross-repository build order and automate a compatibility build; verify omitted modules in a separate matrix rather than assuming they are obsolete or healthy. |
+| M0-XR-06 | P1 | The current Framework architecture already has separate capability and plugin lifecycle mechanisms with integration tests. | `andalus-plugin` contains `DefaultPluginLifecycleManager`, `DefaultCapabilityRouter`, registry/resolver classes, and `PluginJarCapabilityLifecycleIntegrationTest`. | Existing foundation is more complete than a generic “plugin system missing” diagnosis suggests. Audit actual lifecycle semantics and consumers; consolidate only proven overlaps. Do not add another plugin manager or capability registry. |
+| M0-XR-07 | P1 | Framework governance already documents deterministic-first decision architecture and guards against parallel plan/workflow/catalog abstractions. | Framework AGENTS.md directs reuse of `ExecutionGraph/ExecutionNode/ExecutionEdge`, `WorkflowEngine`, `CapabilityRegistry/CapabilityRouter`, `InferenceProvider`, and existing agent-turn/knowledge decision engines. | Existing architecture policy is useful. Verify enforcement in source and tests; do not treat documentation guardrails as proof of implementation. |
+| M0-XR-08 | P1 | The Framework parent reactor currently declares a large set of modules (including core, SPI, execution, state, workflow, inference, plugin, protocol, knowledge and integration modules). | `framework/pom.xml` module list. | Confirmed module breadth, not itself a defect. Produce a generated module/dependency graph and public-contract map before proposing merges or removals. |
+
+### 10.2 Corrections to the previous assessment
+
+- The plugin/capability lifecycle is not merely an unimplemented concept: there are concrete registries, routing, lifecycle management and a JAR integration test. The remaining question is whether discovery, dependency ordering, activation, capability registration, failure rollback, shutdown and classloader cleanup have consistent semantics across all entry points.
+- The duplicate inference planner/runtime is explicitly acknowledged in repository guidance and is therefore a confirmed consolidation target, not merely a suspected overlap.
+- The Framework's global Quarkus BOM import is a build-management concern. It must not be described as proof that the portable inference API itself depends on Quarkus; the inspected `andalus-inference-api/pom.xml` declares only JUnit for tests.
+- The Runtime's broad `andalus-runtime-core` POM is a dependency-surface signal. A dependency graph and source-level usage audit are required before splitting modules.
+- Existing M0 audit material is substantial (including contract inventory/consumer maps and prior execution-context follow-ups). The next pass should reconcile and complete it, not create a parallel audit document or repeat already-resolved migrations.
+
+### 10.3 Evidence gaps that remain open
+
+- Full module inventory and dependency graph for both repositories.
+- Full public FQN/type duplication scan, including execution context/state/checkpoint/event, agent descriptors, provider/model catalogs, tool invocation and plugin/extension registries.
+- Actual implementation and consumer map for every duplicated contract.
+- Runtime-to-Framework artifact version compatibility and reproducible cross-repository build.
+- Source-usage analysis for broad POM dependencies and transitive dependency reports.
+- Execution lifecycle state machine, cancellation/deadline propagation, retry/idempotency and checkpoint/resume behavior traced from API to persistence and tests.
+- Plugin install/enable/disable/uninstall behavior under partial failure, concurrent lifecycle calls and classloader cleanup.
+- CI/build/test results for both repositories and separately built modules omitted from the default reactor.
+
+### 10.4 Immediate M0 work order
+
+1. Complete the Framework contract inventory and consumer map for the duplicated inference types; establish the canonical implementation and migration shape.
+2. Generate and review module/dependency graphs for both repositories.
+3. Trace Runtime execution identity, state transitions, cancellation, checkpoint and resume from entrypoint through persistence.
+4. Trace plugin lifecycle and capability publication through failure and shutdown paths.
+5. Establish a reproducible Framework-install + Runtime-reactor build matrix and record actual results.
+6. Update the audit and ADRs with verified findings, then approve narrowly scoped M1 PRs.
+
+### 10.5 Acceptance rule
+
+No module split, contract deletion, new registry, or replacement execution abstraction is authorized by this audit alone. Each implementation change must cite the affected public contracts, consumers, compatibility impact, regression tests and migration path. This preserves the existing useful architecture while making consolidation evidence-driven.
+
+
+### 10.6 Inference duplication: stronger finding after direct source comparison
+
+A direct fetch of the two implementation paths shows that the duplicate classes are not merely similar:
+
+- `framework/andalus-inference-api/src/main/java/tech/kayys/andalus/harness/inference/planning/DefaultInferencePlanner.java`
+- `framework/andalus-harness/src/main/java/tech/kayys/andalus/harness/inference/planning/DefaultInferencePlanner.java`
+
+Both currently have the same Git blob SHA: `d8604950d356640a1834533bd987a0327fb0ce16`.
+
+Likewise:
+
+- `framework/andalus-inference-api/src/main/java/tech/kayys/andalus/harness/inference/DefaultInferenceRuntime.java`
+- `framework/andalus-harness/src/main/java/tech/kayys/andalus/harness/inference/DefaultInferenceRuntime.java`
+
+Both currently have the same Git blob SHA: `9441dd71fcee725bbff3366b068238fdf0889c7f`.
+
+The harness POM also declares a compile dependency on `andalus-inference-api`, while the harness source tree contains these same fully qualified class names. The Inference API README states that inference classes were moved from the harness and that the harness depends on the focused module for compatibility.
+
+**Revised severity: P0 consolidation defect / duplicate-class packaging risk.** This is stronger than ordinary code duplication: both artifacts can contain identical binary class names, and the harness source definitions shadow/conflict with the dependency classes at compile/runtime classpath boundaries. The exact consumer impact must still be confirmed with Maven compilation, JAR inspection and downstream dependency tests.
+
+**Required remediation sequence (do not delete source files blindly):**
+
+1. Inspect the complete inference source inventory in both modules, not only the two representative classes.
+2. Confirm the intended canonical ownership is `andalus-inference-api`, consistent with its README and harness POM dependency direction.
+3. Search all harness and downstream source imports, tests, reflection/configuration references and serialized type names.
+4. Remove the duplicate harness source definitions in a dedicated change, retaining package/type names in the inference API artifact.
+5. Add a packaging regression check that asserts each inference FQN is present exactly once across the published harness + inference API artifacts/classpath.
+6. Run focused tests for `andalus-inference-api` and `andalus-harness`, then the Framework reactor and Runtime compatibility build.
+7. Verify the harness artifact retains transitive binary compatibility for existing consumers; document that direct consumers should depend on `andalus-inference-api`.
+
+No source deletion is included in this audit PR because the Maven and downstream compatibility checks have not yet been run.
+
+
+### 10.7 Package-level inventory and test ownership follow-up
+
+A further targeted source search confirms the duplicate is broader than the two implementation classes:
+
+- `InferenceStatus.java` exists in both modules with the same blob SHA (`3cf839e6b5191ff6a3633ba4cbb022e4f6cbe5fb`).
+- `InferenceRuntime.java` exists in both modules with the same blob SHA (`4b57e446c20d974444427d54a4ae62778c1a65c0`).
+- `ProviderHealthPlanningTest.java` exists in both test trees with the same blob SHA (`799beee6e360efae5792ff700f60846ebbe62299`).
+- `InferenceCandidateMetadataTest.java` exists in both test trees with the same blob SHA (`e10e21cb7c128c904910679627b7ddf6cbc382b2`).
+- The API module also owns `InferenceMetadata.java`; inventory differences mean files must be compared by relative path and fully qualified name, not by deleting a directory wholesale.
+
+The Harness POM declares `andalus-inference-api` as a compile dependency. The API POM has no runtime dependencies and only JUnit for tests. This supports the intended dependency direction: inference API is foundational; harness consumes it.
+
+**Revised consolidation scope:** remove duplicate inference production sources and duplicate inference unit tests from `andalus-harness` only after a complete manifest comparison, retaining harness-specific integration tests (for example `InferenceIntegrationTest`) where they exercise harness composition rather than re-test API behavior.
+
+**Test ownership:**
+- Planner/runtime contracts and deterministic inference behavior belong in `andalus-inference-api`.
+- Harness integration tests belong in `andalus-harness` only when they cover harness-specific lifecycle, governance, context or orchestration integration.
+- Provider bridge tests remain in their provider-bridge modules.
+
+**Why no source deletion yet:** GitHub code-search path results and selected file hashes are not a complete filesystem manifest, and no Maven build or JAR inspection has run. Deleting based on this partial inventory could leave an untracked duplicate type or remove a harness-specific behavior test. The next implementation change must be driven by an exhaustive manifest and validated with the focused Maven reactor.
+
+
+### 10.8 Inference compatibility-copy reconciliation — 2026-11-30
+
+This section supersedes the proposed deletion scope and severity language in sections 10.6–10.7 where they imply that the Harness copies are accidental or that a runtime classpath failure has already been demonstrated.
+
+A recursive Git-tree inventory of the four inference package subtrees on the current default branch establishes the following:
+
+- The andalus-harness and andalus-inference-api production package roots contain 15 matching Java files with identical blob SHAs. The API package has one additional file, InferenceMetadata.java.
+- Their health subtrees are identical (4 Java files).
+- Their planning subtrees are identical (11 Java files).
+- Therefore, 30 production Java source files are present in both modules with identical content; the package-level inventory is complete for these four subtrees at the inspected revision.
+- In the test trees, three planning tests are byte-identical. Harness also has a harness-specific InferenceIntegrationTest, a distinct ProviderHealthRuntimeTest, and an additional InferencePlannerTest; the API has its own distinct runtime-routing and provider-health tests. Test source ownership is not identical even where selected tests are copied.
+
+The repository's current AGENTS.md explicitly describes the parallel inference-planner/runtime implementations as compatibility copies and requires semantic parity and tests in both modules. It also requires the unknown-aware candidate metadata behavior to remain aligned in both modules. The Harness POM has a compile dependency on andalus-inference-api; the API POM remains intentionally lightweight.
+
+**Corrected interpretation:**
+
+1. The duplication is confirmed and substantial, but it is an acknowledged compatibility arrangement, not evidence by itself that maintainers accidentally duplicated the implementation.
+2. Having identical fully qualified classes in two separately published artifacts creates a real packaging/classpath design risk when both artifacts are present. However, this source audit has not inspected built JARs, resolved the effective dependency graph, or demonstrated a concrete class-loading/linkage failure. Do not label such a failure as observed.
+3. The earlier P0 label is withdrawn. Track this as a P1 architecture/compatibility risk pending artifact-level evidence and an explicit migration decision.
+4. Do not delete the Harness copies or duplicate tests as the next mechanical step. First decide whether Harness is intentionally a self-contained compatibility artifact, whether the API dependency is meant to be optional/provided, or whether the public types should migrate to a single owner behind deprecated forwarding APIs. Each option has different source and binary compatibility consequences.
+5. In the meantime, retain the explicit parity rule and add/maintain a deterministic source-manifest parity check so changes cannot silently diverge. A separate artifact-level check should inspect the published JARs and resolved consumer classpaths, distinguishing duplicate class entries in separate artifacts from duplicate entries inside one JAR.
+6. Before changing ownership, document the compatibility window, target removal release, downstream consumer inventory, and migration instructions. Run focused tests in both modules, the Framework reactor, and the Runtime compatibility build.
+
+**Evidence boundary:** The recursive Git tree results are complete for the four inspected package subtrees and prove source-file identity/counts. They do not prove artifact contents, Maven runtime resolution, class-loader behavior, or downstream breakage. No Maven build, dependency tree, JAR inspection, or tests were run in this pass.

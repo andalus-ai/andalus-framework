@@ -143,3 +143,50 @@ Before changing provider/model discovery or inference candidate population, read
 - Treat `sourceId` as a diagnostic source identity, never as a provider ID. Preserve explicit provider/model identity and descriptor provenance.
 - Runtime owns timeouts, retries, source health, trust/freshness policy, atomic catalog publication and last-known-good retention.
 - Keep descriptor source implementations free of runtime-specific dependencies in this module; provider API, operator configuration and verified registry adapters may implement the SPI independently.
+
+
+## Inference planner candidate population lifecycle
+
+- Use `DefaultInferencePlanner.replaceCandidates(...)` when replacing a complete discovered/catalog-derived population; do not emulate refresh with a sequence of registrations that can leave stale entries or expose a partial set.
+- Candidate replacement is atomic with respect to planning: a plan observes one complete prior or next population.
+- Reject duplicate candidate IDs in a replacement batch and leave the previous population intact on validation failure.
+- Keep `registerCandidate` for intentional incremental/legacy registration; catalog refresh integrations should replace the full population.
+- Keep the duplicate planner implementations in `andalus-harness` and `andalus-inference-api` behaviorally identical and test both.
+
+
+## Inference provider lifecycle
+
+- `DefaultInferenceRuntime.unregisterProvider(providerId)` removes a provider from future dispatch resolution and returns the removed adapter when present. Blank or unknown identifiers return an empty result.
+- Unregistration does not cancel requests already dispatched to an adapter. Runtime hosts must drain in-flight work before releasing provider resources.
+- A planned explicit provider pin remains a hard constraint at dispatch. If that provider has been unregistered, return provider-unavailable; never fall back to another provider that happens to support the model.
+- Exact pinned-model execution must remain independent of model catalog discovery. Catalog metadata guides planning; runtime dispatch resolves the exact currently registered provider.
+- Keep lifecycle and no-fallback semantics aligned and tested in both `andalus-harness` and `andalus-inference-api`.
+
+## Provider health and availability guardrails
+
+- Keep provider health observations separate from model descriptors/catalog metadata and from provider invocation registration. Do not add another provider registry or infer health from a successful catalog refresh.
+- Use `ProviderHealthObservation` and immutable `ProviderHealthSnapshot` values. Missing, future-dated, and expired observations are `UNKNOWN`, never implicitly healthy.
+- Keep host-owned probing, refresh scheduling, circuit breakers, and atomic snapshot publication outside the provider-neutral inference API. The API consumes a snapshot supplier and adds no scheduler or network dependency.
+- Health policy is explicit: `DISABLED` preserves legacy behavior; `REQUIRE_KNOWN` allows fresh healthy/degraded states; `REQUIRE_HEALTHY` requires a fresh healthy state.
+- Capture one immutable health snapshot and one evaluation instant per planning operation. Recheck the latest published snapshot at dispatch.
+- Health-aware planning may exclude unhealthy candidates for unpinned AUTO/ADAPTIVE selection. An explicit model/provider pin that is unhealthy must fail with provider-unavailable; never substitute another provider.
+- Apply the same health contract, policy, planner filtering, dispatch guard, and tests in both `andalus-inference-api` and `andalus-harness`.
+- Provider-wide health is not model-specific readiness. Do not claim every model is healthy because its provider is healthy; add a distinct model-scoped contract only when a real use case requires it.
+
+## API compatibility and dependency governance
+
+Follow `docs/governance/API_COMPATIBILITY_AND_DEPENDENCY_GOVERNANCE.md` for public API classification, compatibility review, dependency direction, Maven enforcement rollout, and coordinated Framework/Runtime releases.
+
+- Treat public APIs, SPIs, serialized events/schemas, configuration, and persisted representations as compatibility-sensitive.
+- Framework must remain independent of the Runtime repository and keep infrastructure/vendor types out of neutral contracts.
+- Do not introduce speculative global Maven bans before M0 inventories module categories and existing dependency conflicts.
+- Record compatibility impact, downstream consumers, migration guidance, and conformance tests in every public-contract change.
+
+
+## Inference compatibility-copy guardrail
+
+- `andalus-harness` currently carries compatibility copies of the provider-neutral inference package. Keep those copies byte-for-byte aligned with `andalus-inference-api` while that compatibility arrangement remains approved.
+- Run `python3 scripts/check-inference-compatibility-parity.py` after changing inference production sources or the shared planning tests. CI runs this check before the Maven build.
+- After packaging, run `python3 scripts/check-inference-artifact-compatibility.py` to verify the compiled compatibility classes and detect duplicate entries inside either JAR. This does not replace downstream dependency-tree/classpath validation.
+- Keep Harness-specific integration/runtime tests distinct; do not force test-tree symmetry.
+- Do not delete or relocate compatibility classes until the M0/M1 inference migration plan and an ADR document artifact/JAR evidence, downstream consumers, source/binary/serialization compatibility, deprecation window and migration path.

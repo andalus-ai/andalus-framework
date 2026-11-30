@@ -130,6 +130,40 @@ class InferenceIntegrationTest {
     }
 
     @Test
+    void removedPinnedProviderDoesNotFallBackToAnotherProvider() {
+        java.util.concurrent.atomic.AtomicInteger fallbackInvocations =
+                new java.util.concurrent.atomic.AtomicInteger();
+        runtime.registerProvider(provider("provider-a", "shared-model"));
+        runtime.registerProvider(new InferenceProviderAdapter() {
+            @Override public String providerId() { return "provider-b"; }
+            @Override public boolean supports(String modelId) { return "shared-model".equals(modelId); }
+            @Override public CompletionStage<InferenceResult> execute(InferenceRequest req) {
+                fallbackInvocations.incrementAndGet();
+                return CompletableFuture.completedFuture(InferenceResult.completed(
+                        "shared-model", "provider-b", "fallback", InferenceUsage.empty()));
+            }
+        });
+
+        InferencePlan planned = InferencePlan.direct("shared-model", "provider-a", Set.of());
+        assertThat(runtime.unregisterProvider("provider-a")).isPresent();
+        InferenceResult result = runtime.execute(InferenceRequest.of(planned, "Prompt"))
+                .toCompletableFuture().join();
+
+        assertThat(result.status()).isEqualTo(InferenceStatus.PROVIDER_UNAVAILABLE);
+        assertThat(fallbackInvocations).hasValue(0);
+    }
+
+    @Test
+    void pinnedExecutionWorksWithoutCatalogDiscovery() {
+        runtime.registerProvider(provider("provider-a", "exact-model"));
+        InferenceResult result = runtime.execute(InferenceRequest.of(
+                InferencePlan.direct("exact-model", "provider-a", Set.of()), "Prompt"))
+                .toCompletableFuture().join();
+        assertThat(result.status()).isEqualTo(InferenceStatus.COMPLETED);
+        assertThat(result.providerId()).contains("provider-a");
+    }
+
+    @Test
     void duplicateProviderRegistration_isRejected() {
         runtime.registerProvider(provider("provider-a", "model-a"));
 
