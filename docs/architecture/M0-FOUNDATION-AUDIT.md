@@ -100,13 +100,46 @@ Keep separate registries where their semantics differ (plugins, local agents, A2
 5. ADR decisions for descriptor/capability ownership, extension lifecycle, and execution invocation/delegation boundary where existing ADRs do not already decide them.
 6. A sequenced M1 implementation plan with acceptance tests and migration compatibility policy.
 
-## 6. M1 implementation direction (provisional until M0 evidence is complete)
+## 6. M0/M1 implementation plan (parallel, evidence-gated)
+
+Implementation and documentation proceed together. Each change must update this plan with its evidence, compatibility impact and actual validation result. Do not block safe guardrails on completion of the entire M0 audit, but do not make irreversible public API moves before the relevant evidence is available.
+
+### M0.3 — Inference compatibility guardrails (in progress)
+
+1. Keep `andalus-inference-api` as the preferred canonical home for new portable inference contracts; treat `andalus-harness` copies as an explicitly acknowledged compatibility surface until a release/migration decision is approved.
+2. Add `scripts/check-inference-compatibility-parity.py` to compare every Java production source under the Harness inference package with its API counterpart and to compare the three intentionally shared planner tests.
+3. Run the parity check in CI before expensive repository bootstrapping/build steps so drift is detected early.
+4. Preserve module-specific Harness integration/runtime tests; do not duplicate or remove them merely to equalize test trees.
+5. Add artifact-level verification: `scripts/check-inference-artifact-compatibility.py` inspects the packaged Harness and Inference API JARs, verifies the shared inference class bytecode matches, checks for duplicate class entries inside either JAR, and reports the intentional cross-artifact FQN overlap separately. Resolved consumer classpath/dependency-tree analysis remains a separate follow-up.
+
+**Acceptance:** the parity script passes on the current source tree; CI invokes it; a deliberate one-sided edit or missing counterpart causes a non-zero exit; no public type or artifact coordinate changes in this stage.
+
+### M0.4 — Compatibility and ownership decision
+
+1. Inventory direct and transitive consumers in Framework and Runtime, including imports, reflection/configuration references, serialization names and published artifact consumers where evidence is available.
+2. Build `andalus-inference-api` and `andalus-harness`; inspect JAR contents and Maven dependency trees using the supported JDK/Maven toolchain.
+3. Decide explicitly whether Harness is (a) a self-contained compatibility artifact, (b) a deprecated compatibility facade over the API, or (c) a consumer that stops packaging duplicate FQNs in a versioned migration.
+4. Record source, binary and serialized compatibility, deprecation window, target removal release and migration examples in an ADR before changing ownership.
+
+**Acceptance:** reproducible build/JAR/dependency evidence, reviewed consumer map, approved ADR and a rollback/migration plan. If evidence is unavailable, retain the compatibility copies and parity gate.
+
+### M1.1 — Focused inference consolidation (conditional)
+
+1. Implement only the ownership option approved by the M0.4 ADR.
+2. Keep inference planning deterministic, exact-provider-pin semantics and unknown-aware metadata behavior unchanged.
+3. Retain API contract tests in `andalus-inference-api`; retain Harness tests only for Harness composition, governance, context and orchestration integration.
+4. Add classpath/artifact regression checks and downstream Runtime compatibility tests.
+5. Publish migration notes and deprecation annotations only where they accurately describe the selected compatibility path.
+
+**Acceptance:** focused module tests, Framework reactor, JAR duplicate-class check and Runtime compatibility build pass; no silent provider fallback or serialized/public API regression.
+
+### M1.2 — Remaining foundation work
 
 1. Consolidate existing portable contracts and lifecycle semantics; avoid new generic module names unless a clear ownership gap remains.
 2. Make extension registration/discovery deterministic and version-aware using existing extension/plugin contracts.
-3. Separate portable SPIs from Quarkus/CDI-specific lifecycle wiring where dependency inspection justifies it.
-4. Add framework-level conformance tests for extension lifecycle, agent/tool registration, invocation context propagation, cancellation, failures and shutdown.
-5. Publish a minimal extension authoring example that works without a hosted marketplace or mandatory MCP.
+3. Separate portable SPIs from Quarkus/CDI-specific lifecycle wiring only where dependency/source analysis justifies it.
+4. Add framework conformance tests for extension lifecycle, agent/tool registration, invocation context propagation, cancellation, failures and shutdown.
+5. Publish a minimal extension-authoring example that works without a hosted marketplace or mandatory MCP.
 6. Keep MCP/A2A as adapters and preserve direct in-process Java invocation for first-party integrations.
 
 ## 7. Deployment strategy (later milestones)
