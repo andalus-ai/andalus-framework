@@ -202,3 +202,10 @@ The active foundation workstream is coordinated across `andalus-ai/andalus-frame
 - Keep Aljabr and downstream products outside this foundation consolidation workstream.
 - Preserve public/binary compatibility and persisted formats. Before removing or relocating a contract, map declarations, implementations, imports, CDI/service-loader wiring, resolved artifact/JAR contents and downstream consumers.
 - Reuse existing contracts and lifecycle/registry abstractions; do not create parallel plugin, capability, checkpoint, execution-context or cancellation APIs merely to bypass an unfinished dependency change.
+## Quarkus platform compatibility
+
+- The optional Quarkus integration modules currently align to Quarkus 4.0.1 through the repository root `quarkus.platform.version` property.
+- This version alignment does not make Quarkus a Framework-wide runtime requirement. Keep foundational contracts and portable modules free of Quarkus/CDI dependencies; only explicitly named integration/adapter modules may use them.
+- Keep Quarkus BOM and any Quarkus Maven plugin versions aligned. Prefer BOM-managed extension versions and do not independently pin platform components to bypass migration failures.
+- For major upgrades, follow `docs/architecture/QUARKUS4_MIGRATION.md`. Validate each Quarkus adapter and its tests separately from the plain-Java modules.
+- Do not make the Quarkus integration mandatory for consumers of portable Framework artifacts. Preserve optional dependency and module boundaries.

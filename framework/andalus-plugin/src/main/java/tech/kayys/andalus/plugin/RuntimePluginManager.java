@@ -75,7 +75,7 @@ public final class RuntimePluginManager {
 
     public void uninstall(String pluginId) throws Exception {
         RuntimePluginHandle handle = requireHandle(pluginId);
-        lifecycleManager.disablePlugin(pluginId);
+        lifecycleManager.unloadPlugin(pluginId);
         registry.unregister(pluginId);
         handles.remove(pluginId, handle);
         handle.close();

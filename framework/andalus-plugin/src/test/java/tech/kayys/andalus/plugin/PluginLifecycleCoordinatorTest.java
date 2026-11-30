@@ -5,12 +5,17 @@ import tech.kayys.andalus.spi.plugin.Plugin;
 import tech.kayys.andalus.spi.plugin.PluginLifecycleManager;
 import tech.kayys.andalus.spi.plugin.PluginState;
 import tech.kayys.andalus.spi.capability.Capability;
+import tech.kayys.andalus.spi.capability.CapabilityProvider;
 import tech.kayys.andalus.spi.capability.CapabilityType;
 import tech.kayys.andalus.spi.capability.CapabilityProviderRegistration;
 import tech.kayys.andalus.spi.capability.MutableCapabilityRegistry;
 
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -76,6 +81,160 @@ class PluginLifecycleCoordinatorTest {
         assertThrows(IllegalStateException.class, () -> coordinator.enablePlugin(plugin.id()));
         assertEquals(1, lifecycle.disableCalls);
         assertEquals(PluginState.STOPPED, coordinator.getPluginState(plugin.id()));
+    }
+
+    @Test
+    void publishesSuccessfullyStartedDependenciesWhenLaterActivationFails() throws Exception {
+        DefaultPluginRegistry plugins = new DefaultPluginRegistry();
+        Plugin root = pluginWithId("plugin.failing-root");
+        Plugin dependency = pluginWithId("plugin.started-dependency");
+        plugins.register(root);
+        plugins.register(dependency);
+
+        DefaultCapabilityRegistry capabilityRegistry = new DefaultCapabilityRegistry();
+        PluginLifecycleCoordinator coordinator = new PluginLifecycleCoordinator(
+                new PartialActivationFailureLifecycle(root.id(), dependency.id()),
+                plugins, new PluginCapabilityRegistrar(capabilityRegistry));
+
+        assertThrows(IllegalStateException.class, () -> coordinator.enablePlugin(root.id()));
+
+        assertEquals(1, capabilityRegistry.providersOf("capability.nlp.sentiment").size());
+        assertEquals(dependency.id(),
+                capabilityRegistry.providersOf("capability.nlp.sentiment").getFirst().providerId());
+        assertEquals(PluginState.ERROR, coordinator.getPluginState(root.id()));
+        assertEquals(PluginState.ACTIVE, coordinator.getPluginState(dependency.id()));
+    }
+
+    @Test
+    void publishesCapabilitiesForDependenciesActivatedByLifecycleManager() throws Exception {
+        DefaultPluginRegistry plugins = new DefaultPluginRegistry();
+        Plugin first = pluginWithId("plugin.root");
+        Plugin dependency = pluginWithId("plugin.required");
+        plugins.register(first);
+        plugins.register(dependency);
+
+        DefaultCapabilityRegistry capabilityRegistry = new DefaultCapabilityRegistry();
+        DependencyActivatingLifecycle lifecycle =
+                new DependencyActivatingLifecycle(List.of(first.id(), dependency.id()));
+        PluginLifecycleCoordinator coordinator = new PluginLifecycleCoordinator(
+                lifecycle, plugins, new PluginCapabilityRegistrar(capabilityRegistry));
+
+        coordinator.enablePlugin(first.id());
+
+        assertEquals(2, capabilityRegistry.providersOf("capability.nlp.sentiment").size());
+        assertEquals(PluginState.ACTIVE, coordinator.getPluginState(first.id()));
+        assertEquals(PluginState.ACTIVE, coordinator.getPluginState(dependency.id()));
+    }
+
+    @Test
+    void withdrawsCapabilitiesForDependentsStoppedByLifecycleManager() throws Exception {
+        DefaultPluginRegistry plugins = new DefaultPluginRegistry();
+        Plugin first = pluginWithId("plugin.first");
+        Plugin dependent = pluginWithId("plugin.dependent");
+        plugins.register(first);
+        plugins.register(dependent);
+
+        DefaultCapabilityRegistry capabilityRegistry = new DefaultCapabilityRegistry();
+        CascadingLifecycle lifecycle = new CascadingLifecycle();
+        PluginLifecycleCoordinator coordinator = new PluginLifecycleCoordinator(
+                lifecycle, plugins, new PluginCapabilityRegistrar(capabilityRegistry));
+
+        coordinator.enablePlugin(first.id());
+        coordinator.enablePlugin(dependent.id());
+        assertEquals(2, capabilityRegistry.providersOf("capability.nlp.sentiment").size());
+
+        // The delegate models dependency shutdown: stopping the first plugin also
+        // stops the dependent. Both provider publications must be withdrawn.
+        coordinator.disablePlugin(first.id());
+
+        assertFalse(capabilityRegistry.contains("capability.nlp.sentiment"));
+        assertEquals(PluginState.STOPPED, coordinator.getPluginState(first.id()));
+        assertEquals(PluginState.STOPPED, coordinator.getPluginState(dependent.id()));
+    }
+
+    private static Plugin pluginWithId(String id) {
+        SentimentAnalysisPluginDelegate delegate = new SentimentAnalysisPluginDelegate();
+        return (Plugin) Proxy.newProxyInstance(
+                PluginLifecycleCoordinatorTest.class.getClassLoader(),
+                new Class<?>[] { Plugin.class, CapabilityProvider.class },
+                (proxy, method, args) -> {
+                    if ("id".equals(method.getName())) {
+                        return id;
+                    }
+                    if ("providerId".equals(method.getName())) {
+                        return id;
+                    }
+                    try {
+                        return method.invoke(delegate.plugin, args);
+                    } catch (InvocationTargetException failure) {
+                        throw failure.getCause();
+                    }
+                });
+    }
+
+    private static final class SentimentAnalysisPluginDelegate {
+        private final Plugin plugin = new PluginJarCapabilityLifecycleIntegrationTest.SentimentAnalysisPlugin();
+    }
+
+    private static final class PartialActivationFailureLifecycle implements PluginLifecycleManager {
+        private final String rootId;
+        private final String dependencyId;
+        private final Map<String, PluginState> states = new ConcurrentHashMap<>();
+
+        private PartialActivationFailureLifecycle(String rootId, String dependencyId) {
+            this.rootId = rootId;
+            this.dependencyId = dependencyId;
+            states.put(rootId, PluginState.LOADED);
+            states.put(dependencyId, PluginState.LOADED);
+        }
+
+        @Override public void enablePlugin(String id) {
+            states.put(dependencyId, PluginState.ACTIVE);
+            states.put(rootId, PluginState.ERROR);
+            throw new IllegalStateException("root plugin failed after dependency startup");
+        }
+        @Override public void disablePlugin(String id) {
+            states.replaceAll((provider, state) ->
+                    state == PluginState.ACTIVE ? PluginState.STOPPED : state);
+        }
+        @Override public void unloadPlugin(String id) { states.remove(id); }
+        @Override public PluginState getPluginState(String id) {
+            return states.getOrDefault(id, PluginState.LOADED);
+        }
+    }
+
+    private static final class DependencyActivatingLifecycle implements PluginLifecycleManager {
+        private final Map<String, PluginState> states = new ConcurrentHashMap<>();
+
+        private DependencyActivatingLifecycle(List<String> pluginIds) {
+            pluginIds.forEach(id -> states.put(id, PluginState.LOADED));
+        }
+
+        @Override public void enablePlugin(String id) {
+            // Model dependency resolution: enabling the requested root starts
+            // every plugin in the resolved dependency closure.
+            states.replaceAll((provider, state) -> PluginState.ACTIVE);
+        }
+        @Override public void disablePlugin(String id) {
+            states.replaceAll((provider, state) -> PluginState.STOPPED);
+        }
+        @Override public void unloadPlugin(String id) { states.remove(id); }
+        @Override public PluginState getPluginState(String id) {
+            return states.getOrDefault(id, PluginState.LOADED);
+        }
+    }
+
+    private static final class CascadingLifecycle implements PluginLifecycleManager {
+        private final Map<String, PluginState> states = new ConcurrentHashMap<>();
+
+        @Override public void enablePlugin(String id) { states.put(id, PluginState.ACTIVE); }
+        @Override public void disablePlugin(String id) {
+            states.replaceAll((provider, state) -> PluginState.STOPPED);
+        }
+        @Override public void unloadPlugin(String id) { states.remove(id); }
+        @Override public PluginState getPluginState(String id) {
+            return states.getOrDefault(id, PluginState.LOADED);
+        }
     }
 
     private static class RecordingLifecycle implements PluginLifecycleManager {

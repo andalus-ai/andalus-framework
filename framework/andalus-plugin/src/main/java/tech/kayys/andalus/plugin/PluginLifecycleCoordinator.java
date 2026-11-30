@@ -5,6 +5,7 @@ import tech.kayys.andalus.spi.plugin.PluginLifecycleManager;
 import tech.kayys.andalus.spi.plugin.PluginRegistry;
 import tech.kayys.andalus.spi.plugin.PluginState;
 
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
@@ -39,23 +40,40 @@ public final class PluginLifecycleCoordinator implements PluginLifecycleManager 
     @Override
     public void enablePlugin(String id) throws Exception {
         withPluginLock(id, () -> {
-            Plugin plugin = requirePlugin(id);
-            delegate.enablePlugin(id);
-
-            if (publishedProviders.contains(id)) {
-                return;
+            List<Plugin> candidates = plugins.getPlugins();
+            requirePlugin(id);
+            Exception lifecycleFailure = null;
+            try {
+                delegate.enablePlugin(id);
+            } catch (Exception startupFailure) {
+                lifecycleFailure = startupFailure;
             }
 
             try {
-                capabilities.register(plugin);
-                publishedProviders.add(id);
-            } catch (RuntimeException registrationFailure) {
+                // A lifecycle manager may leave already-started dependencies ACTIVE
+                // when a later plugin in the activation order fails. Publish those
+                // successfully started providers before returning the startup error.
+                publishCapabilitiesForActivePlugins(candidates);
+            } catch (Exception publicationFailure) {
+                if (lifecycleFailure == null) {
+                    lifecycleFailure = publicationFailure;
+                } else {
+                    lifecycleFailure.addSuppressed(publicationFailure);
+                }
                 try {
                     delegate.disablePlugin(id);
                 } catch (Exception rollbackFailure) {
-                    registrationFailure.addSuppressed(rollbackFailure);
+                    lifecycleFailure.addSuppressed(rollbackFailure);
                 }
-                throw registrationFailure;
+                try {
+                    withdrawCapabilitiesForStoppedPlugins(candidates);
+                } catch (Exception cleanupFailure) {
+                    lifecycleFailure.addSuppressed(cleanupFailure);
+                }
+            }
+
+            if (lifecycleFailure != null) {
+                throw lifecycleFailure;
             }
         });
     }
@@ -63,26 +81,82 @@ public final class PluginLifecycleCoordinator implements PluginLifecycleManager 
     @Override
     public void disablePlugin(String id) throws Exception {
         withPluginLock(id, () -> {
+            List<Plugin> candidates = plugins.getPlugins();
             requirePlugin(id);
             delegate.disablePlugin(id);
-            capabilities.unregister(requirePlugin(id));
-            publishedProviders.remove(id);
+            withdrawCapabilitiesForStoppedPlugins(candidates);
         });
     }
 
     @Override
     public void unloadPlugin(String id) throws Exception {
         withPluginLock(id, () -> {
-            Plugin plugin = requirePlugin(id);
+            List<Plugin> candidates = plugins.getPlugins();
+            requirePlugin(id);
             delegate.unloadPlugin(id);
-            capabilities.unregister(plugin);
-            publishedProviders.remove(id);
+            withdrawCapabilitiesForStoppedPlugins(candidates);
         });
     }
 
     @Override
     public PluginState getPluginState(String id) throws Exception {
         return delegate.getPluginState(id);
+    }
+
+    /**
+     * Enabling a plugin may also activate its dependencies. Publish every plugin
+     * that is active after the transition, not only the requested plugin.
+     */
+    private void publishCapabilitiesForActivePlugins(List<Plugin> candidates) throws Exception {
+        for (Plugin candidate : candidates) {
+            String providerId = candidate.id();
+            if (publishedProviders.contains(providerId)
+                    || delegate.getPluginState(providerId) != PluginState.ACTIVE) {
+                continue;
+            }
+            capabilities.register(candidate);
+            publishedProviders.add(providerId);
+        }
+    }
+
+    /**
+     * A lifecycle manager may stop dependent plugins while disabling or unloading
+     * one plugin. Withdraw every publication that is now stopped or no longer
+     * registered, not only the explicitly requested provider.
+     */
+    private void withdrawCapabilitiesForStoppedPlugins(List<Plugin> candidates) throws Exception {
+        RuntimeException cleanupFailure = null;
+        for (Plugin candidate : candidates) {
+            String providerId = candidate.id();
+            if (!publishedProviders.contains(providerId)) {
+                continue;
+            }
+
+            boolean removed = plugins.getPlugin(providerId).isEmpty();
+            if (!removed) {
+                PluginState state = delegate.getPluginState(providerId);
+                removed = state == PluginState.STOPPED
+                        || state == PluginState.LOADED
+                        || state == PluginState.RESOLVED;
+            }
+            if (!removed) {
+                continue;
+            }
+
+            try {
+                capabilities.unregister(candidate);
+                publishedProviders.remove(providerId);
+            } catch (RuntimeException failure) {
+                if (cleanupFailure == null) {
+                    cleanupFailure = failure;
+                } else {
+                    cleanupFailure.addSuppressed(failure);
+                }
+            }
+        }
+        if (cleanupFailure != null) {
+            throw cleanupFailure;
+        }
     }
 
     private Plugin requirePlugin(String id) throws Exception {
