@@ -84,6 +84,28 @@ class PluginLifecycleCoordinatorTest {
     }
 
     @Test
+    void publishesSuccessfullyStartedDependenciesWhenLaterActivationFails() throws Exception {
+        DefaultPluginRegistry plugins = new DefaultPluginRegistry();
+        Plugin root = pluginWithId("plugin.failing-root");
+        Plugin dependency = pluginWithId("plugin.started-dependency");
+        plugins.register(root);
+        plugins.register(dependency);
+
+        DefaultCapabilityRegistry capabilityRegistry = new DefaultCapabilityRegistry();
+        PluginLifecycleCoordinator coordinator = new PluginLifecycleCoordinator(
+                new PartialActivationFailureLifecycle(root.id(), dependency.id()),
+                plugins, new PluginCapabilityRegistrar(capabilityRegistry));
+
+        assertThrows(IllegalStateException.class, () -> coordinator.enablePlugin(root.id()));
+
+        assertEquals(1, capabilityRegistry.providersOf("capability.nlp.sentiment").size());
+        assertEquals(dependency.id(),
+                capabilityRegistry.providersOf("capability.nlp.sentiment").getFirst().providerId());
+        assertEquals(PluginState.ERROR, coordinator.getPluginState(root.id()));
+        assertEquals(PluginState.ACTIVE, coordinator.getPluginState(dependency.id()));
+    }
+
+    @Test
     void publishesCapabilitiesForDependenciesActivatedByLifecycleManager() throws Exception {
         DefaultPluginRegistry plugins = new DefaultPluginRegistry();
         Plugin first = pluginWithId("plugin.root");
@@ -152,6 +174,33 @@ class PluginLifecycleCoordinatorTest {
 
     private static final class SentimentAnalysisPluginDelegate {
         private final Plugin plugin = new PluginJarCapabilityLifecycleIntegrationTest.SentimentAnalysisPlugin();
+    }
+
+    private static final class PartialActivationFailureLifecycle implements PluginLifecycleManager {
+        private final String rootId;
+        private final String dependencyId;
+        private final Map<String, PluginState> states = new ConcurrentHashMap<>();
+
+        private PartialActivationFailureLifecycle(String rootId, String dependencyId) {
+            this.rootId = rootId;
+            this.dependencyId = dependencyId;
+            states.put(rootId, PluginState.LOADED);
+            states.put(dependencyId, PluginState.LOADED);
+        }
+
+        @Override public void enablePlugin(String id) {
+            states.put(dependencyId, PluginState.ACTIVE);
+            states.put(rootId, PluginState.ERROR);
+            throw new IllegalStateException("root plugin failed after dependency startup");
+        }
+        @Override public void disablePlugin(String id) {
+            states.replaceAll((provider, state) ->
+                    state == PluginState.ACTIVE ? PluginState.STOPPED : state);
+        }
+        @Override public void unloadPlugin(String id) { states.remove(id); }
+        @Override public PluginState getPluginState(String id) {
+            return states.getOrDefault(id, PluginState.LOADED);
+        }
     }
 
     private static final class DependencyActivatingLifecycle implements PluginLifecycleManager {
