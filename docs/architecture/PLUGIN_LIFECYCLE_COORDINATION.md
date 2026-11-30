@@ -55,6 +55,12 @@ sequenceDiagram
 - On disable, the coordinator stops the plugin first. It withdraws capabilities
   only after a successful stop. If stop fails, capabilities remain published because
   the plugin may still be running.
+- A lifecycle manager may stop dependent plugins as part of disabling or unloading
+  a dependency. The coordinator therefore reconciles every previously published
+  provider in the pre-transition plugin set and withdraws capabilities for all
+  providers now stopped or removed, not only the explicitly requested plugin.
+- RuntimePluginManager uninstall delegates to `unloadPlugin`, not merely
+  `disablePlugin`, before unregistering the plugin and closing its classloader.
 - Per-plugin locks serialize enable, disable, and unload operations for one plugin;
   unrelated plugins can progress independently.
 - Repeated enable calls do not duplicate capability registrations within the
