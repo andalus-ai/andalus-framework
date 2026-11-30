@@ -61,6 +61,21 @@ A deeper consumer/overlap pass adds two important qualifications:
 **Updated conclusion:** the confirmed problem is the POM's inaccurate "no implementations" claim and a broad artifact boundary—not evidence that every default implementation is misplaced. Some types are legitimate dependency-light reference implementations; others may be runtime composition conveniences. Keep them in place until ownership, consumer, and compatibility maps are complete.
 **Required action:** inventory each public type by role (contract/value type, default implementation, in-memory/test adapter), identify Framework and Runtime consumers, and only then decide whether implementations should move to a separate artifact. Do not relocate classes or change artifact contents before checking package/binary compatibility and downstream dependencies. Update the POM/module description to accurately describe the current responsibility once the inventory is reviewed.
 
+### 2.2.2 Checkpoint FQN collision remains in the source tree
+
+The checkpoint migration described in ADR-0002 is only partially applied:
+
+- `framework/andalus-runtime-spi/src/main/java/tech/kayys/andalus/execution/CheckpointStore.java` still declares `tech.kayys.andalus.execution.CheckpointStore` over `String` execution IDs and `AgentContext` payloads.
+- `framework/andalus-engine/src/main/java/tech/kayys/andalus/execution/CheckpointStore.java` still declares the **same fully qualified class name**, but over `UUID` and engine `ExecutionSnapshot` payloads.
+- The engine now also has the replacement `tech.kayys.andalus.engine.snapshot.EngineSnapshotStore`, with an `Optional<ExecutionSnapshot>` latest lookup, but the old colliding source declaration has not been removed.
+- Runtime Core's POM directly declares both `andalus-runtime-spi` and `andalus-engine`. Runtime Core's `InMemoryCheckpointStore` implements the Runtime-SPI contract, while the old engine contract has no implementation/call site found in the Framework source search.
+
+This is a concrete **same-FQN classpath collision risk** across two direct Framework artifacts, not merely two similarly named APIs. The contracts are incompatible at the method-signature and payload level. A consumer resolving both artifacts cannot safely rely on classpath ordering to select the intended type.
+
+**Severity:** P1 integration/API-governance risk pending packaged-artifact verification. Do not call this a confirmed runtime failure until the resolved dependency graph and JAR contents are inspected; the full Framework build currently blocks that check.
+
+**Required next action:** complete external consumer and release-compatibility review for the engine declaration, then remove the stale engine `CheckpointStore` source/artifact entry in a coordinated migration to `EngineSnapshotStore`. Do not add a same-FQN compatibility alias. The Runtime-SPI `CheckpointStore` remains a distinct live Runtime contract until its own AgentContext recovery migration is completed. Verify the result with duplicate-FQN JAR/classpath tests before merging.
+
 ### 2.3 Important precision
 
 - The inspected POM proves declared dependencies, not the exact transitive dependency impact of every published artifact.
