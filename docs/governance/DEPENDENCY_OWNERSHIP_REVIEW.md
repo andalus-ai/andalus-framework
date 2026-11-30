@@ -66,3 +66,9 @@ A same-simple-name `InMemoryApprovalStore` also exists in `andalus-execution-api
 - Execution API interaction approvals carry run ID, reason, capability and context, with a separate `ApprovalDecision` and save/find/decide/decision operations.
 
 Do not consolidate these based on their simple class names. The ownership question is whether they represent distinct tool-governance and human-interaction domains (current evidence supports that distinction), not whether one class should be mechanically deleted. The accurate next step is to document their boundary and consider clearer naming/package documentation, with compatibility analysis before any public rename.
+
+### Checkpoint artifact collision — unresolved
+
+`andalus-runtime-spi` and `andalus-engine` both still declare `tech.kayys.andalus.execution.CheckpointStore` with incompatible method signatures and payloads (`String`/`AgentContext` versus `UUID`/`ExecutionSnapshot`). Runtime Core directly depends on both artifacts. The engine's replacement `EngineSnapshotStore` now exists, but the old engine declaration remains in the source tree; the migration is incomplete.
+
+This is a concrete classpath collision risk and should be treated as a P1 integration blocker until the dependency graph and JAR contents can be inspected. Do not use dependency order/exclusions as a permanent fix. After external consumer and release-compatibility review, remove the stale engine declaration without a same-FQN alias, then add duplicate-FQN artifact verification. The Runtime-SPI AgentContext recovery contract is a separate live migration and should not be removed as part of this engine cleanup.
