@@ -5,6 +5,9 @@ import io.smallrye.mutiny.Uni;
 import org.junit.jupiter.api.Test;
 import tech.kayys.andalus.tool.CancellationToken;
 
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
@@ -59,10 +62,12 @@ class StdioMcpToolClientMultiplexingTest {
     public static final class FakeMcpStdioServer {
         public static void main(String[] args) throws Exception {
             ObjectMapper mapper = new ObjectMapper();
-            String line;
-            while ((line = System.in.readLine()) != null) {
-                Map<String, Object> request = mapper.readValue(line,
-                    new com.fasterxml.jackson.core.type.TypeReference<>() {});
+            try (BufferedReader in = new BufferedReader(
+                    new InputStreamReader(System.in, StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = in.readLine()) != null) {
+                    Map<String, Object> request = mapper.readValue(line,
+                        new com.fasterxml.jackson.core.type.TypeReference<>() {});
                 Object id = request.get("id");
                 String method = String.valueOf(request.get("method"));
                 if (id == null) continue;
@@ -90,6 +95,7 @@ class StdioMcpToolClientMultiplexingTest {
                     worker.setDaemon(true);
                     worker.start();
                 }
+            }
             }
         }
 
