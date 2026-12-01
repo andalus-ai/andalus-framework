@@ -1,22 +1,24 @@
 # Andalus MCP — Wayang compatibility bridge
 
-This module adapts discovered MCP tools to Wayang's `AgentSkill` and `SkillRegistry` contracts. It is an optional cross-project compatibility adapter, not part of the portable Andalus Framework default build.
+The `andalus-mcp` module integrates Model Context Protocol servers with Andalus.
+It supports HTTP and STDIO transports, server configuration loading, JSON-RPC
+tool calls, tool descriptors, and an optional skill bridge.
 
-## Build boundary
+## Skill integration boundary
 
-The module is excluded from the default Framework reactor because it requires the Wayang `agent-spi` snapshot artifact. Build it explicitly with the `wayang-mcp-compat` profile after installing the matching Wayang SPI artifact locally:
+Discovered MCP tools are adapted to the Framework-owned
+`tech.kayys.andalus.agent.spi.AgentSkill` contract. The module depends only on
+the narrow `McpSkillRegistrar` port for publishing those adapters into an
+application's canonical skill registry.
 
-```bash
-mvn -Pwayang-mcp-compat -pl framework/andalus-mcp -am test
-```
+The runtime may provide a registrar that delegates to its chosen registry.
+Without one, MCP discovery and direct tool access still work, but MCP tools are
+not automatically published as agent skills. This keeps the Framework module
+independent of external agent-framework registry APIs.
 
-The adapter depends on `tech.kayys.wayang:agent-spi`; it does not require `wayang-skill-spi`. Product-specific integrations should depend on the smallest SPI artifact they actually use.
+## Transports and configuration
 
-## Scope
-
-- HTTP and STDIO MCP transports
-- MCP JSON-RPC tool discovery and invocation
-- Mapping MCP tools to Wayang AgentSkill instances
-- Registration and lifecycle bridging through Wayang SkillRegistry
-
-Portable Framework skill contracts live in `andalus-skill`. Do not add Wayang types to those contracts or make this adapter a transitive dependency of core Framework modules.
+Configure one or more MCP servers, select HTTP or STDIO transport, and expose
+the resulting tools through the MCP client or skill adapter. Configuration is
+loaded from built-in resources, user configuration, registered path providers,
+and optional workspace overrides.

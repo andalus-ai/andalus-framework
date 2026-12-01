@@ -2,17 +2,73 @@
   "schema_version": 1,
   "reactor_pom": "framework/pom.xml",
   "compatibility_mode": "report-only",
-  "description": "Provisional candidate inventory of Framework contract modules. Inclusion does not by itself declare every type in a module public; package-level API classification remains a follow-up.",
+  "description": "Provisional candidate inventory of Framework API/SPI modules and adapter-owned extension points. Inclusion does not by itself declare every type in a module stable; package-level API classification remains a follow-up.",
   "modules": [
-    {"path": "andalus-communication-api", "artifact_id": "andalus-communication-api", "kind": "api", "status": "candidate"},
-    {"path": "andalus-agent-network-api", "artifact_id": "andalus-agent-network-api", "kind": "api", "status": "candidate"},
-    {"path": "andalus-inference-api", "artifact_id": "andalus-inference-api", "kind": "api", "status": "candidate"},
-    {"path": "andalus-error-spi", "artifact_id": "andalus-error-spi", "kind": "spi", "status": "candidate"},
-    {"path": "andalus-runtime-spi", "artifact_id": "andalus-runtime-spi", "kind": "spi", "status": "candidate"},
-    {"path": "andalus-security-api", "artifact_id": "andalus-security-api", "kind": "api", "status": "candidate"},
-    {"path": "andalus-execution-api", "artifact_id": "andalus-execution-api", "kind": "api", "status": "candidate"},
-    {"path": "andalus-state-api", "artifact_id": "andalus-state-api", "kind": "api", "status": "candidate"},
-    {"path": "andalus-spi", "artifact_id": "andalus-spi", "kind": "spi", "status": "candidate"},
-    {"path": "andalus-schemas", "artifact_id": "andalus-client-schemas", "kind": "schema", "status": "candidate"}
+    {
+      "path": "andalus-communication-api",
+      "artifact_id": "andalus-communication-api",
+      "kind": "api",
+      "status": "candidate"
+    },
+    {
+      "path": "andalus-agent-network-api",
+      "artifact_id": "andalus-agent-network-api",
+      "kind": "api",
+      "status": "candidate"
+    },
+    {
+      "path": "andalus-inference-api",
+      "artifact_id": "andalus-inference-api",
+      "kind": "api",
+      "status": "candidate"
+    },
+    {
+      "path": "andalus-error-spi",
+      "artifact_id": "andalus-error-spi",
+      "kind": "spi",
+      "status": "candidate"
+    },
+    {
+      "path": "andalus-runtime-spi",
+      "artifact_id": "andalus-runtime-spi",
+      "kind": "spi",
+      "status": "candidate"
+    },
+    {
+      "path": "andalus-security-api",
+      "artifact_id": "andalus-security-api",
+      "kind": "api",
+      "status": "candidate"
+    },
+    {
+      "path": "andalus-execution-api",
+      "artifact_id": "andalus-execution-api",
+      "kind": "api",
+      "status": "candidate"
+    },
+    {
+      "path": "andalus-state-api",
+      "artifact_id": "andalus-state-api",
+      "kind": "api",
+      "status": "candidate"
+    },
+    {
+      "path": "andalus-spi",
+      "artifact_id": "andalus-spi",
+      "kind": "spi",
+      "status": "candidate"
+    },
+    {
+      "path": "andalus-schemas",
+      "artifact_id": "andalus-client-schemas",
+      "kind": "schema",
+      "status": "candidate"
+    },
+    {
+      "path": "andalus-mcp",
+      "artifact_id": "andalus-mcp",
+      "kind": "adapter-spi",
+      "status": "candidate"
+    }
   ]
 }

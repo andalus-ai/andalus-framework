@@ -2,19 +2,14 @@ package tech.kayys.andalus.agent.mcp;
 
 import io.smallrye.mutiny.Uni;
 import org.junit.jupiter.api.Test;
-import tech.kayys.wayang.agent.spi.AgentSkill;
-import tech.kayys.wayang.agent.spi.skills.SkillCategory;
-import tech.kayys.wayang.agent.spi.skills.SkillDefinition;
-import tech.kayys.wayang.agent.spi.skills.SkillHealth;
-import tech.kayys.wayang.agent.spi.skills.SkillRegistry;
+import tech.kayys.andalus.agent.spi.AgentSkill;
+
 
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
-import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -190,22 +185,18 @@ class McpSkillBridgeTest {
         }
     }
 
-    private static final class SimpleSkillRegistry implements SkillRegistry {
+    private static final class SimpleSkillRegistry implements McpSkillRegistrar {
         private final Map<String, AgentSkill> runtimeSkills = new LinkedHashMap<>();
-        private final Map<String, SkillDefinition> definitions = new LinkedHashMap<>();
 
-        @Override
-        public List<AgentSkill> listAll() {
+        List<AgentSkill> listAll() {
             return List.copyOf(runtimeSkills.values());
         }
 
-        @Override
-        public Optional<AgentSkill> find(String id) {
-            return Optional.ofNullable(runtimeSkills.get(id));
+        java.util.Optional<AgentSkill> find(String id) {
+            return java.util.Optional.ofNullable(runtimeSkills.get(id));
         }
 
-        @Override
-        public AgentSkill findOrThrow(String id) {
+        AgentSkill findOrThrow(String id) {
             return find(id).orElseThrow();
         }
 
@@ -217,63 +208,6 @@ class McpSkillBridgeTest {
         @Override
         public void unregister(String skillId) {
             runtimeSkills.remove(skillId);
-            definitions.remove(skillId);
-        }
-
-        @Override
-        public List<AgentSkill> findByCategory(SkillCategory category) {
-            return runtimeSkills.values().stream()
-                    .filter(skill -> category.name().equalsIgnoreCase(skill.category()))
-                    .toList();
-        }
-
-        @Override
-        public List<AgentSkill> listAllowed(String tenantId, Set<String> allowedIds) {
-            return runtimeSkills.values().stream()
-                    .filter(skill -> allowedIds == null || allowedIds.isEmpty() || allowedIds.contains(skill.id()))
-                    .toList();
-        }
-
-        @Override
-        public boolean isRegistered(String skillId) {
-            return runtimeSkills.containsKey(skillId) || definitions.containsKey(skillId);
-        }
-
-        @Override
-        public Map<String, SkillHealth> checkHealth() {
-            return Map.of();
-        }
-
-        @Override
-        public int size() {
-            return runtimeSkills.size() + definitions.size();
-        }
-
-        @Override
-        public Optional<SkillDefinition> getSkill(String skillId) {
-            return Optional.ofNullable(definitions.get(skillId));
-        }
-
-        @Override
-        public List<SkillDefinition> listSkills() {
-            return List.copyOf(definitions.values());
-        }
-
-        @Override
-        public List<SkillDefinition> listByCategory(String category) {
-            return definitions.values().stream()
-                    .filter(skill -> category.equalsIgnoreCase(skill.category()))
-                    .toList();
-        }
-
-        @Override
-        public void registerSkill(SkillDefinition skill) {
-            definitions.put(skill.id(), skill);
-        }
-
-        @Override
-        public boolean unregisterSkill(String skillId) {
-            return definitions.remove(skillId) != null;
         }
     }
 }
