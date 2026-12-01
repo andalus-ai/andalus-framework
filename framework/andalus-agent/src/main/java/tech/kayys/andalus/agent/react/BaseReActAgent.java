@@ -5,6 +5,7 @@ import tech.kayys.andalus.agent.PermissionDecision;
 import tech.kayys.andalus.agent.AndalusAgentListener;
 import tech.kayys.andalus.provider.ChatMessage;
 import tech.kayys.andalus.provider.Provider;
+import tech.kayys.andalus.provider.ProviderInvocationContext;
 import tech.kayys.andalus.spi.memory.Memory;
 import tech.kayys.andalus.tool.Tool;
 import tech.kayys.andalus.tool.ToolInvocation;
@@ -183,8 +184,15 @@ public abstract class BaseReActAgent implements Agent {
             Consumer<tech.kayys.andalus.provider.StreamEvent> onEvent)
             throws IOException, InterruptedException {
         throwIfCancelled();
+        ProviderInvocationContext invocation = new ProviderInvocationContext(
+                provider.id(),
+                java.util.Optional.ofNullable(modelId).filter(value -> !value.isBlank()),
+                java.util.Optional.empty(),
+                java.util.Optional.ofNullable(executionId).filter(value -> !value.isBlank()),
+                java.util.UUID.randomUUID().toString(),
+                java.time.Instant.now());
         tech.kayys.andalus.provider.ProviderStreamHandle stream =
-                provider.streamChatCancellable(messages, prompt, toolSpecs, temperature, maxTokens, event -> {
+                provider.streamChatCancellable(invocation, messages, prompt, toolSpecs, temperature, maxTokens, event -> {
                     if (!isCancellationRequested()) {
                         onEvent.accept(event);
                     }

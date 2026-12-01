@@ -14,8 +14,8 @@
     <artifactId>andalus-runtime-spi</artifactId>
     <name>Andalus Runtime SPI</name>
     <description>
-        Service Provider Interfaces for Andalus Runtime.
-        Pure Java interfaces and value types, no implementations or CDI.
+        Runtime-facing contracts, value types, and lightweight portable defaults
+        for Andalus Runtime. Excludes CDI deployment wiring and infrastructure-backed adapters.
     </description>
 
     <dependencies>
@@ -42,6 +42,11 @@
         <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.assertj</groupId>
+            <artifactId>assertj-core</artifactId>
             <scope>test</scope>
         </dependency>
     </dependencies>

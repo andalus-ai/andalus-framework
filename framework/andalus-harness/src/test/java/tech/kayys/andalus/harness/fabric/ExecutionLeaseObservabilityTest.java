@@ -22,7 +22,7 @@ class ExecutionLeaseObservabilityTest {
     @Test
     void emitsRenewalAndOwnershipEventsWithoutChangingLeaseBehavior() throws Exception {
         FencingToken token = FencingToken.of(71);
-        CountDownLatch renewed = new CountDownLatch(1);
+        CountDownLatch renewalObserved = new CountDownLatch(1);
         AtomicInteger commits = new AtomicInteger();
         List<ExecutionLeaseObservation> observations = new CopyOnWriteArrayList<>();
         FencedLeaseManager leases = new FencedLeaseManager() {
@@ -45,10 +45,15 @@ class ExecutionLeaseObservabilityTest {
             ExecutionLeaseBoundTaskExecutionHandler handler = new ExecutionLeaseBoundTaskExecutionHandler(
                     leases, Duration.ofSeconds(2), scheduler, Duration.ofMillis(10),
                     (task, visibility, fence) -> {
-                        assertTrue(renewed.await(1, TimeUnit.SECONDS));
+                        assertTrue(renewalObserved.await(1, TimeUnit.SECONDS));
                     },
                     (assignment, claimToken, fence) -> commits.incrementAndGet(),
-                    observations::add);
+                    observation -> {
+                        observations.add(observation);
+                        if (observation.type() == ExecutionLeaseObservation.Type.RENEWAL_SUCCEEDED) {
+                            renewalObserved.countDown();
+                        }
+                    });
 
             handler.execute(testClaim(), extension -> true);
 

@@ -174,6 +174,8 @@ class PluginJarCapabilityLifecycleIntegrationTest {
         assertEquals(PluginState.STOPPED, lifecycleManager.getPluginState(plugin.id()));
 
         pluginManager.uninstall(plugin.id());
+        assertEquals(PluginState.LOADED, lifecycleManager.getPluginState(plugin.id()),
+                "uninstall must invoke unload and clear lifecycle state");
         assertFalse(pluginRegistry.contains(plugin.id()));
         assertFalse(capabilityRegistry.contains("capability.nlp.sentiment"));
 

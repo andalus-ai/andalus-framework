@@ -24,6 +24,7 @@ This file applies to the entire Andalus Framework repository. Read `DEVELOPMENT_
 - Avoid duplicate concepts across `andalus-core`, `andalus-spi`, `andalus-execution-api`, state, event, workflow and runtime SPI modules. Consolidate ownership through reviewed compatibility paths, not abrupt removals.
 - Keep extension points explicit, typed, discoverable and versionable. Avoid reflection-based magic when a clear SPI or registry is sufficient.
 - Do not let framework modules depend on the runtime repository.
+- Keep cross-project compatibility bridges (for example, the Wayang `AgentSkill` MCP bridge) out of the default portable Framework reactor. Put them behind explicit Maven profiles, depend only on the exact external SPI they use, and document the external build prerequisite. Never leak those dependencies into core Framework contracts.
 
 ## Java and Maven
 
@@ -39,6 +40,8 @@ This file applies to the entire Andalus Framework repository. Read `DEVELOPMENT_
 - Add compatibility/conformance tests for implementations of public SPIs.
 - Test lifecycle transitions, cancellation, serialization compatibility, error semantics and extension discovery where relevant.
 - Treat public interfaces, events, schemas and persisted representations as compatibility-sensitive.
+- Record every new public API/SPI and adapter-owned extension point in `docs/governance/api-surface-inventory.json`; use `kind: adapter-spi` for integration ports and keep new surfaces at `status: candidate` until package-level compatibility and release policy are reviewed.
+- Do not infer that an entire transport/adapter module is a stable contract module merely because it exposes a public SPI; classify the extension point and its compatibility scope explicitly.
 - Prefer additive evolution and deprecation windows. Document breaking changes and provide migration guidance.
 - Do not remove or weaken tests to make the build pass.
 
@@ -190,3 +193,33 @@ Follow `docs/governance/API_COMPATIBILITY_AND_DEPENDENCY_GOVERNANCE.md` for publ
 - After packaging, run `python3 scripts/check-inference-artifact-compatibility.py` to verify the compiled compatibility classes and detect duplicate entries inside either JAR. This does not replace downstream dependency-tree/classpath validation.
 - Keep Harness-specific integration/runtime tests distinct; do not force test-tree symmetry.
 - Do not delete or relocate compatibility classes until the M0/M1 inference migration plan and an ADR document artifact/JAR evidence, downstream consumers, source/binary/serialization compatibility, deprecation window and migration path.
+
+
+## Coordinated Andalus foundation consolidation
+
+The active foundation workstream is coordinated across `andalus-ai/andalus-framework` and `andalus-ai/andalus`; both repositories should progress in parallel.
+
+- Framework owns portable contracts, reusable semantics and framework-level implementations. Runtime owns deployment, CDI composition, concrete persistence/provider adapters and operational orchestration.
+- Make each change in its owning repository. When a contract and its runtime implementation must evolve together, use paired PRs with compatible API assumptions and migration notes.
+- Validate Framework and Runtime independently, then run the cross-repository compatibility gate against pinned revisions. Do not claim integration success from a single-repository build.
+- Keep Aljabr and downstream products outside this foundation consolidation workstream.
+- Preserve public/binary compatibility and persisted formats. Before removing or relocating a contract, map declarations, implementations, imports, CDI/service-loader wiring, resolved artifact/JAR contents and downstream consumers.
+- Reuse existing contracts and lifecycle/registry abstractions; do not create parallel plugin, capability, checkpoint, execution-context or cancellation APIs merely to bypass an unfinished dependency change.
+## Quarkus platform compatibility
+
+- The optional Quarkus integration modules currently align to Quarkus 4.0.1 through the repository root `quarkus.platform.version` property.
+- This version alignment does not make Quarkus a Framework-wide runtime requirement. Keep foundational contracts and portable modules free of Quarkus/CDI dependencies; only explicitly named integration/adapter modules may use them.
+- Keep Quarkus BOM and any Quarkus Maven plugin versions aligned. Prefer BOM-managed extension versions and do not independently pin platform components to bypass migration failures.
+- For major upgrades, follow `docs/architecture/QUARKUS4_MIGRATION.md`. Validate each Quarkus adapter and its tests separately from the plain-Java modules.
+- Do not make the Quarkus integration mandatory for consumers of portable Framework artifacts. Preserve optional dependency and module boundaries.
+
+
+## Provider invocation identity
+
+- Use Framework `ProviderInvocationContext` for one actual provider stream call; do not use agent execution ID as the invocation ID.
+- Generate a fresh invocation ID for every provider dispatch, including ReAct follow-up/tool rounds.
+- Keep unknown model ID, model revision, and standalone execution ID explicitly absent; never infer them from provider names, aliases, prompts, or model output.
+- Preserve the legacy `Provider` SPI through the context-aware overload's default delegation. Adapters that require provider-side attribution must explicitly override the context-aware method.
+- Usage emitted through a provider invocation callback is scoped to that invocation; aggregate agent listener usage is not authoritative per-call usage.
+- Invocation identity is correlation metadata, not authorization. It must not contain prompts, credentials, tenant claims, or budget scopes.
+- Do not claim hard budget enforcement until trusted runtime identity, authoritative invocation-scoped usage, conservative reservation, and durable reconciliation are wired and tested.
