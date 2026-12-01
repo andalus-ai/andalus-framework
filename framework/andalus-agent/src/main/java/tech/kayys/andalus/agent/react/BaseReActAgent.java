@@ -5,6 +5,7 @@ import tech.kayys.andalus.agent.PermissionDecision;
 import tech.kayys.andalus.agent.AndalusAgentListener;
 import tech.kayys.andalus.provider.ChatMessage;
 import tech.kayys.andalus.provider.Provider;
+import tech.kayys.andalus.provider.ProviderInvocationContext;
 import tech.kayys.andalus.spi.memory.Memory;
 import tech.kayys.andalus.tool.Tool;
 import tech.kayys.andalus.tool.ToolInvocation;
