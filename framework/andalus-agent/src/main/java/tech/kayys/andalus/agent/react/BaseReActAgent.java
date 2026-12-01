@@ -187,8 +187,7 @@ public abstract class BaseReActAgent implements Agent {
                 provider.id(),
                 java.util.Optional.ofNullable(modelId).filter(value -> !value.isBlank()),
                 java.util.Optional.empty(),
-                java.util.Objects.requireNonNull(executionId,
-                        "Execution ID must be set before provider dispatch."),
+                java.util.Optional.ofNullable(executionId).filter(value -> !value.isBlank()),
                 java.util.UUID.randomUUID().toString(),
                 java.time.Instant.now());
         tech.kayys.andalus.provider.ProviderStreamHandle stream =
