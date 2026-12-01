@@ -212,3 +212,14 @@ The active foundation workstream is coordinated across `andalus-ai/andalus-frame
 - Keep Quarkus BOM and any Quarkus Maven plugin versions aligned. Prefer BOM-managed extension versions and do not independently pin platform components to bypass migration failures.
 - For major upgrades, follow `docs/architecture/QUARKUS4_MIGRATION.md`. Validate each Quarkus adapter and its tests separately from the plain-Java modules.
 - Do not make the Quarkus integration mandatory for consumers of portable Framework artifacts. Preserve optional dependency and module boundaries.
+
+
+## Provider invocation identity
+
+- Use Framework `ProviderInvocationContext` for one actual provider stream call; do not use agent execution ID as the invocation ID.
+- Generate a fresh invocation ID for every provider dispatch, including ReAct follow-up/tool rounds.
+- Keep unknown model ID, model revision, and standalone execution ID explicitly absent; never infer them from provider names, aliases, prompts, or model output.
+- Preserve the legacy `Provider` SPI through the context-aware overload's default delegation. Adapters that require provider-side attribution must explicitly override the context-aware method.
+- Usage emitted through a provider invocation callback is scoped to that invocation; aggregate agent listener usage is not authoritative per-call usage.
+- Invocation identity is correlation metadata, not authorization. It must not contain prompts, credentials, tenant claims, or budget scopes.
+- Do not claim hard budget enforcement until trusted runtime identity, authoritative invocation-scoped usage, conservative reservation, and durable reconciliation are wired and tested.
