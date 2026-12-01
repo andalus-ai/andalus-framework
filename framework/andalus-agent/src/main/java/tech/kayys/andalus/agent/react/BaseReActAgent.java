@@ -183,8 +183,16 @@ public abstract class BaseReActAgent implements Agent {
             Consumer<tech.kayys.andalus.provider.StreamEvent> onEvent)
             throws IOException, InterruptedException {
         throwIfCancelled();
+        ProviderInvocationContext invocation = new ProviderInvocationContext(
+                provider.id(),
+                java.util.Optional.ofNullable(modelId).filter(value -> !value.isBlank()),
+                java.util.Optional.empty(),
+                java.util.Objects.requireNonNull(executionId,
+                        "Execution ID must be set before provider dispatch."),
+                java.util.UUID.randomUUID().toString(),
+                java.time.Instant.now());
         tech.kayys.andalus.provider.ProviderStreamHandle stream =
-                provider.streamChatCancellable(messages, prompt, toolSpecs, temperature, maxTokens, event -> {
+                provider.streamChatCancellable(invocation, messages, prompt, toolSpecs, temperature, maxTokens, event -> {
                     if (!isCancellationRequested()) {
                         onEvent.accept(event);
                     }
