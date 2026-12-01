@@ -16,7 +16,7 @@ public record ProviderInvocationContext(
         String providerId,
         Optional<String> modelId,
         Optional<String> modelRevision,
-        String executionId,
+        Optional<String> executionId,
         String invocationId,
         Instant startedAt) {
 
@@ -24,7 +24,7 @@ public record ProviderInvocationContext(
         providerId = required(providerId, "providerId");
         modelId = normalized(modelId, "modelId");
         modelRevision = normalized(modelRevision, "modelRevision");
-        executionId = required(executionId, "executionId");
+        executionId = normalized(executionId, "executionId");
         invocationId = required(invocationId, "invocationId");
         startedAt = Objects.requireNonNull(startedAt, "startedAt is required");
     }
