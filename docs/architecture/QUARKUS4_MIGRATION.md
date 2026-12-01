@@ -27,6 +27,14 @@ requirement.
   compatibility issue requires an explicit, temporary exception.
 - The Java 25 compiler release target is unchanged by this platform alignment.
 
+## CI build-tool compatibility
+
+The Framework CI bootstraps the external Gamelan workflow-engine dependency before
+building Framework modules. Its Quarkus 4 Gradle plugin requires Gradle 9.6 or
+later, so the Gamelan bootstrap step uses Gradle 9.6.0. This is a CI toolchain
+requirement for that external source build; it does not change the Framework
+Maven/Java contract or impose Gradle on Framework consumers.
+
 ## Validation
 
 Validate both categories independently:
