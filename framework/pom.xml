@@ -66,7 +66,6 @@
 
         <module>andalus-graph</module>
         <module>andalus-knowledge</module>
-        <module>andalus-mcp</module>
         <module>andalus-memory</module>
         <module>andalus-messaging</module>
         <module>andalus-observability</module>
@@ -96,4 +95,14 @@
         <module>andalus-vector</module>
         <module>andalus-workflow</module>
     </modules>
+
+    <profiles>
+        <!-- This compatibility bridge targets Wayang's AgentSkill SPI and is not part of the portable default Framework reactor. -->
+        <profile>
+            <id>wayang-mcp-compat</id>
+            <modules>
+                <module>andalus-mcp</module>
+            </modules>
+        </profile>
+    </profiles>
 </project>

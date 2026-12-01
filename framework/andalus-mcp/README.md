@@ -1,4 +1,4 @@
-# Andalus MCP
+# Andalus MCP — Wayang compatibility bridge
 
 The `andalus-mcp` module integrates Model Context Protocol servers with Andalus.
 It supports HTTP and STDIO transports, server configuration loading, JSON-RPC

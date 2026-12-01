@@ -24,6 +24,7 @@ This file applies to the entire Andalus Framework repository. Read `DEVELOPMENT_
 - Avoid duplicate concepts across `andalus-core`, `andalus-spi`, `andalus-execution-api`, state, event, workflow and runtime SPI modules. Consolidate ownership through reviewed compatibility paths, not abrupt removals.
 - Keep extension points explicit, typed, discoverable and versionable. Avoid reflection-based magic when a clear SPI or registry is sufficient.
 - Do not let framework modules depend on the runtime repository.
+- Keep cross-project compatibility bridges (for example, the Wayang `AgentSkill` MCP bridge) out of the default portable Framework reactor. Put them behind explicit Maven profiles, depend only on the exact external SPI they use, and document the external build prerequisite. Never leak those dependencies into core Framework contracts.
 
 ## Java and Maven
 
