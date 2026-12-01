@@ -5,7 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
-import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
@@ -46,7 +46,7 @@ class ProviderInvocationContextTest {
         ProviderStreamHandle handle = provider.streamChatCancellable(
                 context, List.of(), "", List.of(), 0.0, 16, ignored -> {});
 
-        assertTrue(handle.completion().toCompletableFuture().isDone());
+        assertDoesNotThrow(() -> handle.completion().toCompletableFuture().get(2, TimeUnit.SECONDS));
         assertTrue(called.get());
     }
 
