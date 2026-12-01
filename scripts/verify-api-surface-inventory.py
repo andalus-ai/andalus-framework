@@ -29,6 +29,14 @@ def main():
         (node.text or "").strip()
         for node in reactor_root.findall("./m:modules/m:module", NS)
     }
+    # Optional profile modules are still part of the declared reactor surface.
+    # The inventory must validate their POMs without requiring them to be active
+    # in the default build profile.
+    profile_modules = {
+        (node.text or "").strip()
+        for node in reactor_root.findall("./m:profiles/m:profile/m:modules/m:module", NS)
+    }
+    declared_modules = reactor_modules | profile_modules
 
     errors = []
     seen_paths = set()
@@ -44,8 +52,8 @@ def main():
         seen_paths.add(module_path)
         seen_artifacts.add(artifact_id)
 
-        if module_path not in reactor_modules:
-            errors.append(f"{module_path}: not declared in {manifest['reactor_pom']}")
+        if module_path not in declared_modules:
+            errors.append(f"{module_path}: not declared in {manifest['reactor_pom']} (root modules or profiles)")
             continue
 
         module_pom = reactor_path.parent / module_path / "pom.xml"
