@@ -69,6 +69,12 @@
       "artifact_id": "andalus-mcp",
       "kind": "adapter-spi",
       "status": "candidate"
+    },
+    {
+      "path": "andalus-provider",
+      "artifact_id": "andalus-provider",
+      "kind": "adapter-spi",
+      "status": "candidate"
     }
   ]
 }
