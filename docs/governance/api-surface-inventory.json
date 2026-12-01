@@ -63,12 +63,16 @@
       "artifact_id": "andalus-client-schemas",
       "kind": "schema",
       "status": "candidate"
-    },
+    }
+  ],
+  "optional_integration_modules": [
     {
-      "path": "andalus-provider",
-      "artifact_id": "andalus-provider",
-      "kind": "adapter-spi",
-      "status": "candidate"
+      "path": "andalus-mcp",
+      "artifact_id": "andalus-mcp",
+      "profile": "wayang-mcp-compat",
+      "kind": "compatibility-bridge",
+      "status": "optional",
+      "reason": "Wayang AgentSkill compatibility adapter; intentionally excluded from the portable default Framework reactor."
     }
   ]
 }
