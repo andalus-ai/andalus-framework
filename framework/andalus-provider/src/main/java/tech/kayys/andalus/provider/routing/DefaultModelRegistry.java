@@ -1,14 +1,17 @@
 package tech.kayys.andalus.provider.routing;
 
-import tech.kayys.andalus.provider.ModelsDevRegistry;
-import tech.kayys.andalus.resource.Modality;
-
-import java.util.*;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Default in-memory thread-safe model registry seeded from {@link DefaultModelCatalog},
- * with dynamic lookup and fallback synthesis.
+ * Default in-memory registry seeded from explicitly configured model
+ * specifications.
+ *
+ * <p>Lookup is exact. An unknown model is not synthesized from its name:
+ * capabilities, context limits, pricing, latency, quality and deployment
+ * location must come from an explicit catalog entry.</p>
  */
 public class DefaultModelRegistry implements ModelRegistry {
 
@@ -22,7 +25,9 @@ public class DefaultModelRegistry implements ModelRegistry {
 
     @Override
     public List<ModelSpec> listModels() {
-        return List.copyOf(registry.values());
+        return registry.values().stream()
+                .sorted(java.util.Comparator.comparing(ModelSpec::modelId))
+                .toList();
     }
 
     @Override
@@ -30,54 +35,25 @@ public class DefaultModelRegistry implements ModelRegistry {
         if (modelId == null || modelId.isBlank()) {
             return Optional.empty();
         }
-
-        String normalized = modelId.strip().toLowerCase();
-        ModelSpec direct = registry.get(normalized);
-        if (direct != null) {
-            return Optional.of(direct);
-        }
-
-        // Fuzzy lookup by prefix or substring
-        for (Map.Entry<String, ModelSpec> entry : registry.entrySet()) {
-            if (entry.getKey().contains(normalized) || normalized.contains(entry.getKey())) {
-                return Optional.of(entry.getValue());
-            }
-        }
-
-        // Synthesize dynamic ModelSpec if known provider/name pattern
-        return Optional.of(new ModelSpec(
-                modelId,
-                inferProvider(modelId),
-                128_000,
-                4_096,
-                true,
-                false,
-                Set.of(Modality.TEXT),
-                1.00,
-                3.00,
-                800,
-                0.80,
-                false
-        ));
+        return Optional.ofNullable(registry.get(requireModelId(modelId)));
     }
 
     @Override
     public void registerModel(ModelSpec spec) {
-        if (spec != null && spec.modelId() != null) {
-            registry.put(spec.modelId().toLowerCase(), spec);
+        if (spec == null) {
+            throw new IllegalArgumentException("model specification is required");
         }
+        String key = requireModelId(spec.modelId());
+        if (spec.providerId() == null || spec.providerId().isBlank()) {
+            throw new IllegalArgumentException("model providerId must not be blank");
+        }
+        registry.put(key, spec);
     }
 
-    private String inferProvider(String modelId) {
-        String lower = modelId.toLowerCase();
-        if (lower.startsWith("gpt") || lower.startsWith("o1") || lower.startsWith("o3") || lower.startsWith("dall-e")) return "openai";
-        if (lower.startsWith("claude")) return "anthropic";
-        if (lower.startsWith("gemini")) return "google";
-        if (lower.startsWith("deepseek")) return "deepseek";
-        if (lower.startsWith("qwen")) return "openrouter";
-        if (lower.startsWith("whisper")) return "groq";
-        if (lower.startsWith("tripo")) return "tripo";
-        if (lower.contains("local") || lower.startsWith("aqli") || lower.startsWith("flux") || lower.startsWith("trellis") || lower.startsWith("shap-e")) return "aqli";
-        return "default";
+    private static String requireModelId(String modelId) {
+        if (modelId == null || modelId.isBlank()) {
+            throw new IllegalArgumentException("modelId must not be blank");
+        }
+        return modelId.strip();
     }
 }

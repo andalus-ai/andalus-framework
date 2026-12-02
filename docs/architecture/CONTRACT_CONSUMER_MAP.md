@@ -1,6 +1,6 @@
 # Contract Consumer and Implementation Map — Framework
 
-Status: refreshed targeted source map as of 2026-11-25. This is not yet a complete repository-wide reference graph; see [M0 Foundation Audit](M0-FOUNDATION-AUDIT.md) for the chronological evidence and limitations.
+Status: refreshed targeted source map as of 2026-11-30. This is not yet a complete repository-wide reference graph; see [M0 Foundation Audit](M0-FOUNDATION-AUDIT.md) for the chronological evidence and limitations.
 
 ## 1. ExecutionContext contracts
 
@@ -152,3 +152,18 @@ Inspected directly in the current Runtime main branch:
 - `runtime/andalus-runtime-core/pom.xml`
 
 The environment could not resolve `github.com` for a local clone. The GitHub file API allowed inspection of these known paths, but not a complete checkout or exhaustive source search. No Maven dependency tree, clean build, or tests were run. This document therefore records confirmed defects/risks in the inspected methods and leaves full-repository completeness, binary compatibility and runtime behavior under integration tests as open verification items.
+
+
+## 10. Runtime checkpoint source correction — 2026-11-30
+
+The following current-source details supersede the older Runtime resume statements in this map:
+
+- Runtime Core directly depends on `andalus-execution-api`, `andalus-runtime-spi` and `andalus-engine`.
+- `AgentExecutionService.resume` now prefers the latest Runtime-local `ExecutionCheckpoint.context()`; it falls back to the Framework Runtime-SPI AgentContext store only when no lifecycle checkpoint exists. Lifecycle checkpoint metadata is used for ownership verification.
+- Runtime still writes both representations sequentially: lifecycle checkpoint first, legacy AgentContext compatibility snapshot second. They are not transactionally committed together.
+- Runtime PR #220 added duplicate checkpoint-ID rejection in the in-memory lifecycle store. The Runtime model still lacks a sequence field and the store remains process-local.
+- `pause()` changes status and checkpoints but does not suspend active work. `resume()` changes status but does not restart the ReAct loop. `cancel()` signals the Runtime tool CancellationToken and completes the active future; this does not prove end-to-end provider interruption.
+- `DefaultExecutionStateStore.fail` now uses the lifecycle transition validator; `changeStatus` remains an unchecked hydration/restore operation.
+- The Framework engine artifact has both the newer `EngineSnapshotStore` type and the old `tech.kayys.andalus.execution.CheckpointStore` declaration. Runtime Core depends on both `andalus-engine` and `andalus-runtime-spi`, so the duplicate-FQN risk remains until artifact/JAR and external-consumer evidence supports a migration.
+
+See [Execution Recovery and Lifecycle Consumer Map](EXECUTION-RECOVERY-CONSUMER-MAP.md), Section 11, for the detailed current-source call graph and migration prerequisites.

@@ -3,7 +3,7 @@ package tech.kayys.andalus.agent.mcp;
 import io.smallrye.mutiny.Uni;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import tech.kayys.wayang.agent.spi.skills.SkillRegistry;
+import tech.kayys.andalus.agent.spi.AgentSkill;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -126,22 +126,9 @@ class McpConfigLoaderTest {
         }
     }
 
-    private static final class FakeSkillRegistry implements SkillRegistry {
-        private final Map<String, tech.kayys.wayang.agent.spi.AgentSkill> skills = new java.util.HashMap<>();
-        @Override public List<tech.kayys.wayang.agent.spi.AgentSkill> listAll() { return List.copyOf(skills.values()); }
-        @Override public java.util.Optional<tech.kayys.wayang.agent.spi.AgentSkill> find(String id) { return java.util.Optional.ofNullable(skills.get(id)); }
-        @Override public tech.kayys.wayang.agent.spi.AgentSkill findOrThrow(String id) { return skills.get(id); }
-        @Override public void register(tech.kayys.wayang.agent.spi.AgentSkill skill) { skills.put(skill.id(), skill); }
+    private static final class FakeSkillRegistry implements McpSkillRegistrar {
+        private final Map<String, AgentSkill> skills = new java.util.HashMap<>();
+        @Override public void register(AgentSkill skill) { skills.put(skill.id(), skill); }
         @Override public void unregister(String skillId) { skills.remove(skillId); }
-        @Override public List<tech.kayys.wayang.agent.spi.AgentSkill> findByCategory(tech.kayys.wayang.agent.spi.skills.SkillCategory category) { return List.of(); }
-        @Override public List<tech.kayys.wayang.agent.spi.AgentSkill> listAllowed(String tenantId, java.util.Set<String> allowedIds) { return List.of(); }
-        @Override public boolean isRegistered(String skillId) { return skills.containsKey(skillId); }
-        @Override public Map<String, tech.kayys.wayang.agent.spi.skills.SkillHealth> checkHealth() { return Map.of(); }
-        @Override public int size() { return skills.size(); }
-        @Override public java.util.Optional<tech.kayys.wayang.agent.spi.skills.SkillDefinition> getSkill(String skillId) { return java.util.Optional.empty(); }
-        @Override public List<tech.kayys.wayang.agent.spi.skills.SkillDefinition> listSkills() { return List.of(); }
-        @Override public List<tech.kayys.wayang.agent.spi.skills.SkillDefinition> listByCategory(String category) { return List.of(); }
-        @Override public void registerSkill(tech.kayys.wayang.agent.spi.skills.SkillDefinition skill) {}
-        @Override public boolean unregisterSkill(String skillId) { return false; }
     }
 }

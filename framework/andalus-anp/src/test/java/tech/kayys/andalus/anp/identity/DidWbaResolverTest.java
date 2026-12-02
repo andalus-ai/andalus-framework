@@ -75,15 +75,24 @@ class DidWbaResolverTest {
     }
 
     @Test
-    void rejectsDocumentWhoseSubjectDoesNotMatchRequestedDidAtRegistrationBoundary() {
-        DidWbaResolver resolver = new DidWbaResolver();
+    void rejectsRemoteDocumentWhoseSubjectDoesNotMatchRequestedDid() {
+        DidWbaDocument attackerDocument = new DidWbaDocument(
+                "did:wba:attacker.example.com",
+                List.of(DidWbaVerificationMethod.ed25519(
+                        "did:wba:attacker.example.com#key-1",
+                        "did:wba:attacker.example.com", "zKey")),
+                List.of("#key-1"), Map.of());
+        DidWbaResolver resolver = new DidWbaResolver(
+                (url, timeout, maxBytes) -> java.util.concurrent.CompletableFuture.completedFuture(
+                        java.util.Optional.of(attackerDocument)),
+                java.time.Duration.ofSeconds(1),
+                1024);
 
-        assertThrows(IllegalArgumentException.class, () -> resolver.register(
-                new DidWbaDocument("did:wba:attacker.example.com",
-                        List.of(DidWbaVerificationMethod.ed25519(
-                                "did:wba:attacker.example.com#key-1",
-                                "did:wba:attacker.example.com", "zKey")),
-                        List.of("#key-1"), Map.of())));
+        java.util.concurrent.CompletionException failure = assertThrows(
+                java.util.concurrent.CompletionException.class,
+                () -> resolver.resolve(DidWbaIdentity.parse(DID)).toCompletableFuture().join());
+        assertInstanceOf(SecurityException.class, failure.getCause());
+        assertTrue(failure.getCause().getMessage().contains("subject does not match requested DID"));
     }
 
     @Test

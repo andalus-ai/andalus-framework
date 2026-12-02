@@ -94,6 +94,97 @@ class InferenceIntegrationTest {
     }
 
     @Test
+    void explicitProviderPin_doesNotFallBackToAnotherProvider() {
+        InferenceProviderAdapter availableProvider = new InferenceProviderAdapter() {
+            @Override public String providerId() { return "provider-a"; }
+            @Override public boolean supports(String modelId) { return "shared-model".equals(modelId); }
+            @Override public CompletionStage<InferenceResult> execute(InferenceRequest req) {
+                return CompletableFuture.completedFuture(
+                        InferenceResult.completed("shared-model", "provider-a", "From A", InferenceUsage.empty())
+                );
+            }
+        };
+        runtime.registerProvider(availableProvider);
+
+        InferencePlan plan = InferencePlan.direct("shared-model", "provider-b", Set.of());
+        InferenceResult result = runtime.execute(InferenceRequest.of(plan, "Prompt"))
+                .toCompletableFuture().join();
+
+        assertThat(result.status()).isEqualTo(InferenceStatus.PROVIDER_UNAVAILABLE);
+        assertThat(result.metadata().get("error").toString()).contains("provider-b");
+    }
+
+    @Test
+    void unpinnedModelWithMultipleProviders_requiresExplicitProvider() {
+        InferenceProviderAdapter providerA = provider("provider-a", "shared-model");
+        InferenceProviderAdapter providerB = provider("provider-b", "shared-model");
+        runtime.registerProvider(providerA);
+        runtime.registerProvider(providerB);
+
+        InferenceResult result = runtime.execute(InferenceRequest.of(
+                InferencePlan.direct("shared-model", Set.of()), "Prompt"))
+                .toCompletableFuture().join();
+
+        assertThat(result.status()).isEqualTo(InferenceStatus.PROVIDER_UNAVAILABLE);
+        assertThat(result.metadata().get("error").toString()).contains("specify an explicit provider ID");
+    }
+
+    @Test
+    void removedPinnedProviderDoesNotFallBackToAnotherProvider() {
+        java.util.concurrent.atomic.AtomicInteger fallbackInvocations =
+                new java.util.concurrent.atomic.AtomicInteger();
+        runtime.registerProvider(provider("provider-a", "shared-model"));
+        runtime.registerProvider(new InferenceProviderAdapter() {
+            @Override public String providerId() { return "provider-b"; }
+            @Override public boolean supports(String modelId) { return "shared-model".equals(modelId); }
+            @Override public CompletionStage<InferenceResult> execute(InferenceRequest req) {
+                fallbackInvocations.incrementAndGet();
+                return CompletableFuture.completedFuture(InferenceResult.completed(
+                        "shared-model", "provider-b", "fallback", InferenceUsage.empty()));
+            }
+        });
+
+        InferencePlan planned = InferencePlan.direct("shared-model", "provider-a", Set.of());
+        assertThat(runtime.unregisterProvider("provider-a")).isPresent();
+        InferenceResult result = runtime.execute(InferenceRequest.of(planned, "Prompt"))
+                .toCompletableFuture().join();
+
+        assertThat(result.status()).isEqualTo(InferenceStatus.PROVIDER_UNAVAILABLE);
+        assertThat(fallbackInvocations).hasValue(0);
+    }
+
+    @Test
+    void pinnedExecutionWorksWithoutCatalogDiscovery() {
+        runtime.registerProvider(provider("provider-a", "exact-model"));
+        InferenceResult result = runtime.execute(InferenceRequest.of(
+                InferencePlan.direct("exact-model", "provider-a", Set.of()), "Prompt"))
+                .toCompletableFuture().join();
+        assertThat(result.status()).isEqualTo(InferenceStatus.COMPLETED);
+        assertThat(result.providerId()).contains("provider-a");
+    }
+
+    @Test
+    void duplicateProviderRegistration_isRejected() {
+        runtime.registerProvider(provider("provider-a", "model-a"));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                () -> runtime.registerProvider(provider("provider-a", "model-b")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("already registered");
+    }
+
+    private static InferenceProviderAdapter provider(String providerId, String modelId) {
+        return new InferenceProviderAdapter() {
+            @Override public String providerId() { return providerId; }
+            @Override public boolean supports(String requestedModel) { return modelId.equals(requestedModel); }
+            @Override public CompletionStage<InferenceResult> execute(InferenceRequest req) {
+                return CompletableFuture.completedFuture(
+                        InferenceResult.completed(modelId, providerId, "ok", InferenceUsage.empty()));
+            }
+        };
+    }
+
+    @Test
     void latencyExceeded_timesOut() {
         InferenceProviderAdapter hangingProvider = new InferenceProviderAdapter() {
             @Override public String providerId() { return "hanging"; }

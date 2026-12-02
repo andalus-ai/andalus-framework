@@ -1,5 +1,6 @@
 package tech.kayys.andalus.harness.inference;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -7,8 +8,12 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import tech.kayys.andalus.harness.inference.health.ProviderHealthPolicy;
+import tech.kayys.andalus.harness.inference.health.ProviderHealthSnapshot;
+import tech.kayys.andalus.harness.inference.health.ProviderHealthState;
 
 /**
  * Default implementation of {@link InferenceRuntime}.
@@ -21,10 +26,30 @@ public class DefaultInferenceRuntime implements InferenceRuntime {
     private static final Logger LOG = Logger.getLogger(DefaultInferenceRuntime.class.getName());
 
     private final ConcurrentHashMap<String, InferenceProviderAdapter> providers = new ConcurrentHashMap<>();
+    private final Supplier<ProviderHealthSnapshot> healthSnapshotSupplier;
+    private final ProviderHealthPolicy healthPolicy;
 
-    public DefaultInferenceRuntime() {}
+    public DefaultInferenceRuntime() {
+        this(null, null, ProviderHealthPolicy.DISABLED);
+    }
 
     public DefaultInferenceRuntime(Collection<InferenceProviderAdapter> initialProviders) {
+        this(initialProviders, null, ProviderHealthPolicy.DISABLED);
+    }
+
+    /**
+     * Creates a runtime with optional health enforcement. The supplier is evaluated
+     * for each request so hosts can atomically publish fresh immutable snapshots.
+     * A null/failed supplier is treated as UNKNOWN under enforcing policies.
+     */
+    public DefaultInferenceRuntime(
+            Collection<InferenceProviderAdapter> initialProviders,
+            Supplier<ProviderHealthSnapshot> healthSnapshotSupplier,
+            ProviderHealthPolicy healthPolicy
+    ) {
+        this.healthSnapshotSupplier = healthSnapshotSupplier == null
+                ? ProviderHealthSnapshot::empty : healthSnapshotSupplier;
+        this.healthPolicy = healthPolicy == null ? ProviderHealthPolicy.DISABLED : healthPolicy;
         if (initialProviders != null) {
             for (InferenceProviderAdapter p : initialProviders) {
                 registerProvider(p);
@@ -50,6 +75,20 @@ public class DefaultInferenceRuntime implements InferenceRuntime {
         return Optional.ofNullable(providers.get(providerId));
     }
 
+    /**
+     * Unregisters a provider from future dispatches. Requests already dispatched to the
+     * provider are not cancelled; hosts remain responsible for draining it before shutdown.
+     *
+     * @param providerId exact provider identifier
+     * @return the removed adapter, or empty when the identifier is blank or not registered
+     */
+    public Optional<InferenceProviderAdapter> unregisterProvider(String providerId) {
+        if (providerId == null || providerId.isBlank()) {
+            return Optional.empty();
+        }
+        return Optional.ofNullable(providers.remove(providerId));
+    }
+
     @Override
     public CompletionStage<InferenceResult> execute(InferenceRequest request) {
         if (request == null || request.plan() == null || request.input() == null) {
@@ -71,6 +110,13 @@ public class DefaultInferenceRuntime implements InferenceRuntime {
         }
 
         InferenceProviderAdapter provider = providerOpt.get();
+        ProviderHealthState healthState = providerHealthState(provider);
+        if (!healthPolicy.permits(healthState)) {
+            return CompletableFuture.completedFuture(InferenceResult.failed(
+                    InferenceStatus.PROVIDER_UNAVAILABLE,
+                    "Provider '" + provider.providerId() + "' is not eligible under health policy "
+                            + healthPolicy + " (observed state: " + healthState + ")"));
+        }
         long maxLatency = plan.constraints().maxLatencyMillis();
 
         CompletableFuture<InferenceResult> executionFuture;
@@ -106,6 +152,22 @@ public class DefaultInferenceRuntime implements InferenceRuntime {
         }
 
         return executionFuture;
+    }
+
+    private ProviderHealthState providerHealthState(InferenceProviderAdapter provider) {
+        if (healthPolicy == ProviderHealthPolicy.DISABLED) {
+            return ProviderHealthState.HEALTHY;
+        }
+        ProviderHealthSnapshot snapshot;
+        try {
+            snapshot = healthSnapshotSupplier.get();
+        } catch (RuntimeException failure) {
+            LOG.log(Level.WARNING, "Provider health snapshot is unavailable", failure);
+            snapshot = null;
+        }
+        return snapshot == null
+                ? ProviderHealthState.UNKNOWN
+                : snapshot.stateAt(provider.providerId(), Instant.now());
     }
 
     private Optional<InferenceProviderAdapter> resolveProvider(InferencePlan plan) {

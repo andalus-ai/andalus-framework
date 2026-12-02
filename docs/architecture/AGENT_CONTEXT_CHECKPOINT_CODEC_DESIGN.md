@@ -96,3 +96,27 @@ Unknown tagged value types must fail encoding with a typed error or be handled b
 - This design does not make arbitrary Java objects durable.
 - This design does not change the public `AgentContext` API or remove legacy checkpoint APIs.
 - This design does not claim atomicity across separate stores; that requires a transactional persistence adapter or a single authoritative persistence operation.
+
+
+## Implementation status update (2026-11-30)
+
+The Runtime repository now contains an explicit versioned DTO implementation:
+
+- `AgentContextCheckpointCodec` maps the AgentContext aggregate to an allow-listed value DTO (schema version 1).
+- `ExecutionCheckpointEnvelopeCodec` wraps lifecycle status, phase, attempt, iteration, timestamps and metadata (schema version 1).
+- `EncodedExecutionCheckpointStore` adapts the Runtime lifecycle store to an `ExecutionCheckpointValueStore` containing encoded DTOs rather than live AgentContext object graphs.
+- Runtime tests exercise encoded save/load/history/delete and verify that the backing repository stores the encoded envelope type.
+
+This is a Runtime-local encoded lifecycle store. It is **not yet** an adapter to Framework's portable `tech.kayys.andalus.execution.checkpoint.CheckpointStore` (which uses opaque bytes, AttemptId, sequence, manifest and integrity metadata). The two envelopes remain distinct until a lossless mapping and compatibility migration are implemented and tested.
+
+The codec currently uses schema version 1 and a bounded recursive history depth. If history is truncated during encoding, decoding rejects that snapshot rather than silently restoring incomplete history. This is a fail-closed behavior, but it means callers must configure a sufficient history depth or normalize history before treating a snapshot as restorable.
+
+### Remaining implementation gaps
+
+- The Runtime `ExecutionCheckpointValueStore` contract and its adapters must define atomic append, unique checkpoint identity, ordering, retention, and durability explicitly.
+- The Runtime envelope does not yet carry Framework `AttemptId`, sequence, `CheckpointManifest`, or payload integrity metadata.
+- Runtime still writes the lifecycle store and legacy AgentContext store sequentially; there is no cross-store transaction.
+- A checkpoint may be committed before its optional event-ledger append. Runtime now treats the event ledger as a secondary sink for checkpoint-created events: ledger failure is logged and does not turn an already committed checkpoint into a reported save failure.
+- Pause still changes the local lifecycle state before checkpoint persistence and does not suspend the active ReAct operation. Resume still does not restart the ReAct loop.
+
+Do not mark the durable checkpoint migration complete based only on the existence of these codecs. Completion requires a single authoritative commit boundary, fault-injection tests, durable-adapter restart tests, and an explicit migration/read-fallback plan.

@@ -8,18 +8,18 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 
 import tech.kayys.andalus.extension.Extension;
+import tech.kayys.andalus.spi.plugin.MutablePluginRegistry;
 import tech.kayys.andalus.spi.plugin.Plugin;
-import tech.kayys.andalus.spi.plugin.PluginRegistry;
 import tech.kayys.andalus.spi.plugin.PluginState;
 
 /**
- * Thread-safe in-memory implementation of the Andalus PluginRegistry.
+ * Thread-safe in-memory implementation of the Andalus MutablePluginRegistry.
  *
  * <p>The registry is responsible only for registration and lookup.
  * Loading, dependency resolution, lifecycle management, and persistence
  * are handled by their respective runtime components.</p>
  */
-public final class DefaultPluginRegistry implements PluginRegistry {
+public final class DefaultPluginRegistry implements MutablePluginRegistry {
 
     private final ConcurrentMap<String, Plugin> plugins =
             new ConcurrentHashMap<>();
@@ -30,6 +30,7 @@ public final class DefaultPluginRegistry implements PluginRegistry {
      * @throws NullPointerException if the plugin or plugin id is null
      * @throws IllegalStateException if another plugin already owns the id
      */
+    @Override
     public void register(Plugin plugin) {
         Objects.requireNonNull(plugin, "plugin cannot be null");
 
@@ -76,11 +77,6 @@ public final class DefaultPluginRegistry implements PluginRegistry {
         plugins.put(id, plugin);
     }
 
-    /**
-     * Unregisters a plugin.
-     *
-     * @return the removed plugin, if present
-     */
     @Override
     public Optional<Plugin> unregister(String id) {
         if (id == null || id.isBlank()) {
@@ -90,9 +86,6 @@ public final class DefaultPluginRegistry implements PluginRegistry {
         return Optional.ofNullable(plugins.remove(id));
     }
 
-    /**
-     * Tests whether a plugin is registered.
-     */
     public boolean contains(String id) {
         return id != null && plugins.containsKey(id);
     }
@@ -118,65 +111,43 @@ public final class DefaultPluginRegistry implements PluginRegistry {
         }
 
         Plugin plugin = plugins.get(pluginId);
-
-        if (plugin == null) {
+        if (plugin == null || plugin.extensions() == null || plugin.extensions().isEmpty()) {
             return List.of();
         }
-
-        List<Extension> extensions = plugin.extensions();
-
-        if (extensions == null || extensions.isEmpty()) {
-            return List.of();
-        }
-
-        return List.copyOf(extensions);
+        return List.copyOf(plugin.extensions());
     }
 
     @Override
     public <T extends Extension> List<T> getExtensions(Class<T> type) {
         Objects.requireNonNull(type, "type cannot be null");
-
         List<T> result = new ArrayList<>();
 
         for (Plugin plugin : plugins.values()) {
             List<Extension> extensions = plugin.extensions();
-
             if (extensions == null || extensions.isEmpty()) {
                 continue;
             }
-
             for (Extension extension : extensions) {
                 if (type.isInstance(extension)) {
                     result.add(type.cast(extension));
                 }
             }
         }
-
         return List.copyOf(result);
     }
 
-    /**
-     * Filter registered plugins by lifecycle state.
-     */
     public List<Plugin> getPluginsByState(PluginState state) {
         Objects.requireNonNull(state, "state cannot be null");
-
-        return plugins.values()
-                .stream()
+        return plugins.values().stream()
                 .filter(plugin -> plugin.state() == state)
                 .toList();
     }
 
-    /**
-     * Filter registered plugins by provided capability.
-     */
     public List<Plugin> getPluginsProvidingCapability(String capability) {
         if (capability == null || capability.isBlank()) {
             return List.of();
         }
-
-        return plugins.values()
-                .stream()
+        return plugins.values().stream()
                 .filter(plugin -> plugin.manifest() != null
                         && plugin.manifest().provides(capability))
                 .toList();

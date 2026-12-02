@@ -24,6 +24,7 @@ This file applies to the entire Andalus Framework repository. Read `DEVELOPMENT_
 - Avoid duplicate concepts across `andalus-core`, `andalus-spi`, `andalus-execution-api`, state, event, workflow and runtime SPI modules. Consolidate ownership through reviewed compatibility paths, not abrupt removals.
 - Keep extension points explicit, typed, discoverable and versionable. Avoid reflection-based magic when a clear SPI or registry is sufficient.
 - Do not let framework modules depend on the runtime repository.
+- Keep cross-project compatibility bridges (for example, the Wayang `AgentSkill` MCP bridge) out of the default portable Framework reactor. Put them behind explicit Maven profiles, depend only on the exact external SPI they use, and document the external build prerequisite. Never leak those dependencies into core Framework contracts.
 
 ## Java and Maven
 
@@ -39,6 +40,8 @@ This file applies to the entire Andalus Framework repository. Read `DEVELOPMENT_
 - Add compatibility/conformance tests for implementations of public SPIs.
 - Test lifecycle transitions, cancellation, serialization compatibility, error semantics and extension discovery where relevant.
 - Treat public interfaces, events, schemas and persisted representations as compatibility-sensitive.
+- Record every new public API/SPI and adapter-owned extension point in `docs/governance/api-surface-inventory.json`; use `kind: adapter-spi` for integration ports and keep new surfaces at `status: candidate` until package-level compatibility and release policy are reviewed.
+- Do not infer that an entire transport/adapter module is a stable contract module merely because it exposes a public SPI; classify the extension point and its compatibility scope explicitly.
 - Prefer additive evolution and deprecation windows. Document breaking changes and provide migration guidance.
 - Do not remove or weaken tests to make the build pass.
 
@@ -47,3 +50,176 @@ This file applies to the entire Andalus Framework repository. Read `DEVELOPMENT_
 - Every module should explain its responsibility, public types, extension points, dependencies, examples and tests.
 - Document thread-safety, lifecycle, nullability, error handling and compatibility expectations for public contracts.
 - In the final change summary, list affected modules, API compatibility impact, tests actually run and any runtime migration required.
+
+## Decision architecture
+
+The deterministic-first Decision Engine and optional AI Decision Model are documented in `docs/architecture/DECISION_ENGINE.md`.
+
+- Deterministic rules, policy, authorization, capability resolution, budget enforcement and routing constraints remain authoritative and usable without an LLM.
+- The optional Decision Model may interpret ambiguous intent and propose a bounded structured plan; its output is untrusted and advisory.
+- Validate proposals for schema, semantics, capability identifiers, modality compatibility, graph validity, policy, authorization and budget before execution.
+- Never let a Decision Model grant tool permissions, modify tenant/security context, bypass budgets, override pinned-model semantics, or supply secrets/executable code.
+- Avoid duplicate contracts: inspect existing orchestration, inference, provider, workflow, governance, security and schema modules before introducing types.
+- Keep portable contracts in framework; deployment bootstrap, secrets references, concrete provider/model adapters, persistence and operational wiring belong in andalus.
+- Do not make DMN or a particular AI model mandatory. Consider DMN as an optional decision-table interchange adapter only when interoperability requires it.
+- Do not select a Decision Model by parameter count alone. Benchmark structured-output adherence, plan validity, capability selection, injection robustness, CPU/GPU latency, memory, throughput and cost.
+- Deterministic fallback or clarification must remain available when model inference is disabled, unavailable, invalid or timed out.
+
+## Decision Engine source-audit guardrails
+
+Before adding decision/orchestration APIs, read `docs/architecture/DECISION_ENGINE.md` and `docs/architecture/DECISION_ENGINE_SOURCE_AUDIT.md`.
+
+- Reuse the existing ExecutionGraph/ExecutionNode/ExecutionEdge and WorkflowEngine; do not add a parallel PlanGraph or workflow engine.
+- Keep capability routing, model routing and agent routing as distinct responsibilities.
+- Reuse CapabilityRegistry/CapabilityRouter for capability selection; do not create another capability catalog.
+- Reuse InferenceProvider for model invocation; a DecisionModel SPI, if needed, is a narrow semantic adapter, not a second inference-provider abstraction.
+- Reuse PolicyAuthorizationService for authorization, but do not confuse authorization with budget reservation/pricing or provider/model governance.
+- Address InferenceService's non-exact prefix resolution through a compatibility-aware model resolver; never silently substitute a pinned model.
+- Inventory existing policy, guardrail, workflow and inference contracts before introducing decision tables or a new rules engine. DMN remains optional.
+- Add deterministic-only tests before optional model-assisted behavior.
+
+## Existing DecisionEngine API ownership
+
+- `andalus-harness` already defines an agent-turn `DecisionEngine` over `DecisionStrategy`/`AgentDecision`; preserve its action-selection semantics.
+- `andalus-knowledge` already defines a knowledge-reasoning `DecisionEngine`; preserve its knowledge-domain semantics.
+- Do not add another unqualified `DecisionEngine` or merge model routing into either existing API.
+- Name new seams explicitly: model resolution/routing, optional Decision Model proposal, agent-turn decision, and knowledge reasoning.
+- Policy-aware provider/model routing and deployment integrations belong in the Andalus runtime; add portable Framework contracts only when shared by multiple consumers.
+
+## Inference planning implementation guardrails
+
+- Reuse `andalus-inference-api`'s `InferencePlanner`, `DefaultInferencePlanner`, `InferenceRequirement`, `InferenceCandidate`, `InferencePlan` and `DefaultInferenceRuntime` before adding another model-selection abstraction.
+- In `DIRECT` planning, requested model and provider IDs are exact hard constraints. Never treat a provider pin as a preference or silently substitute another provider.
+- When no explicit target is supplied, candidate selection must be deterministic and independent of concurrent registry iteration order.
+- `andalus-harness` and `andalus-inference-api` currently carry parallel inference-planner/runtime implementations for compatibility; keep provider-pin, ambiguity, deterministic-selection, and failure semantics aligned, and run the relevant tests in both modules when changing either copy.
+- Keep adaptive optimization separate from feasibility checks; missing telemetry is unknown, not a zero-cost/zero-latency claim.
+- Runtime adapters are responsible for populating candidate metadata from trusted provider/model registrations and enforcing deployment policy, privacy, budgets and resource constraints before dispatch.
+- Preserve the provider-neutral, JDK-only dependency boundary of `andalus-inference-api`.
+- `andalus-harness` currently contains compatibility copies of inference runtime classes that overlap `andalus-inference-api`; keep provider-resolution semantics aligned in both modules and do not reintroduce fallback for an explicitly pinned provider.
+
+## Model catalog and provider bridge guardrails
+
+Before changing provider/model discovery or inference candidate population, read `docs/architecture/MODEL_CATALOG_BRIDGE_SOURCE_AUDIT.md`.
+
+- Reuse the existing `InferenceProvider`, `AndalusInferenceProviderAdapter`, `InferenceProviderAdapter` and CDI composition root; do not introduce a second invocation SPI or provider registry.
+- Distinguish provider invocation composition from model catalog construction. The existing Quarkus producer composes execution adapters; it does not currently populate planner candidates.
+- Preserve unknown model metadata explicitly. Never infer context limits, output limits, locality, cost, modalities, embedding-space identity, streaming, or structured-output support from model names or generic defaults.
+- Catalog-derived `InferenceCandidate` values must carry `InferenceCandidateMetadata`; empty optional fields remain unknown and hard feasibility constraints must exclude them with explicit diagnostic reasons.
+- Keep the legacy eight-argument `InferenceCandidate` constructor source-compatible. Its historical defaults apply only to legacy callers; planner checks for catalog-derived candidates must use declared metadata, never compatibility fallback fields.
+- Apply unknown-aware behavior consistently in both `andalus-inference-api` and the `andalus-harness` compatibility copy; test context limits, locality, structured output and streaming in both modules.
+- Require known locality for both LOCAL_ONLY and CLOUD_ONLY constraints; unknown is not equivalent to remote or local.
+- Require trusted, provenance-aware declarations for hard capability and limit constraints.
+- Evolve catalog-description contracts additively and preserve existing public candidate constructors/serialized representations until a migration plan is approved.
+- Keep catalog discovery optional; exact pinned-model execution must remain possible without a discovered catalog.
+- Keep AQLI optional and provider-agnostic.
+
+## Typed provider model descriptor guardrails
+
+- Use `tech.kayys.andalus.inference.catalog.ModelDescriptor` as the additive typed metadata snapshot; do not create a parallel model-description abstraction without an explicit source audit.
+- Empty optional limits, locality, streaming support, and structured-output support mean unknown. Never replace unknown with standard defaults.
+- Preserve exact provider/model identity and reject missing identifiers when adapting legacy `ModelInfo`.
+- Treat `ModelMetadataProvenance` as source/freshness information, not as automatic proof that a declaration is trusted. Consumers must apply policy to provenance.
+- Legacy `ModelInfo` adaptation may copy only its explicit identity, display name, and capability declarations. Do not infer metadata from model names or untyped metadata keys.
+- Keep descriptors immutable snapshots; do not turn them into provider registries or invocation handles.
+- Preserve the legacy `ModelInfo` constructor and provider SPI compatibility.
+
+## Immutable model catalog snapshots
+
+- Use `ModelCatalogSnapshot` as the immutable Framework value view over validated `ModelDescriptor` instances.
+- Preserve composite (providerId, modelId) identity; shared model IDs across providers are valid and must remain distinguishable.
+- Keep snapshot ordering deterministic and returned collections immutable.
+- Do not put provider instances, discovery, refresh scheduling, atomic publication, stale-data policy, or provider-failure recovery in the Framework snapshot contract; these belong to the runtime composition root.
+- A new snapshot must not mutate or invalidate an already published snapshot or an in-flight inference plan.
+- Never resolve a model ID-only lookup by choosing the first provider; preserve all matches and require an explicit provider when ambiguous.
+
+## Exact model registry semantics
+
+- `DefaultModelRegistry` lookup is exact and case-sensitive after surrounding whitespace is removed from identifiers.
+- Unknown model IDs must return empty; never fuzzy-match, infer a provider, or synthesize operational metadata from model-name patterns.
+- Register aliases and model specifications explicitly. Static seed entries are configuration, not runtime provider availability or verified metadata.
+- Keep provider discovery, health, refresh and last-known-good lifecycle in the runtime composition root.
+
+## Model descriptor source SPI
+
+- `ModelDescriptorSource` is optional and independent of the agent-execution `Provider` and inference invocation SPIs; do not require existing providers to implement discovery.
+- Use `ModelDescriptorBatch` as the immutable complete response; an empty batch is a successful empty result, while incomplete discovery must fail exceptionally rather than publish a partial batch.
+- Treat `sourceId` as a diagnostic source identity, never as a provider ID. Preserve explicit provider/model identity and descriptor provenance.
+- Runtime owns timeouts, retries, source health, trust/freshness policy, atomic catalog publication and last-known-good retention.
+- Keep descriptor source implementations free of runtime-specific dependencies in this module; provider API, operator configuration and verified registry adapters may implement the SPI independently.
+
+
+## Inference planner candidate population lifecycle
+
+- Use `DefaultInferencePlanner.replaceCandidates(...)` when replacing a complete discovered/catalog-derived population; do not emulate refresh with a sequence of registrations that can leave stale entries or expose a partial set.
+- Candidate replacement is atomic with respect to planning: a plan observes one complete prior or next population.
+- Reject duplicate candidate IDs in a replacement batch and leave the previous population intact on validation failure.
+- Keep `registerCandidate` for intentional incremental/legacy registration; catalog refresh integrations should replace the full population.
+- Keep the duplicate planner implementations in `andalus-harness` and `andalus-inference-api` behaviorally identical and test both.
+
+
+## Inference provider lifecycle
+
+- `DefaultInferenceRuntime.unregisterProvider(providerId)` removes a provider from future dispatch resolution and returns the removed adapter when present. Blank or unknown identifiers return an empty result.
+- Unregistration does not cancel requests already dispatched to an adapter. Runtime hosts must drain in-flight work before releasing provider resources.
+- A planned explicit provider pin remains a hard constraint at dispatch. If that provider has been unregistered, return provider-unavailable; never fall back to another provider that happens to support the model.
+- Exact pinned-model execution must remain independent of model catalog discovery. Catalog metadata guides planning; runtime dispatch resolves the exact currently registered provider.
+- Keep lifecycle and no-fallback semantics aligned and tested in both `andalus-harness` and `andalus-inference-api`.
+
+## Provider health and availability guardrails
+
+- Keep provider health observations separate from model descriptors/catalog metadata and from provider invocation registration. Do not add another provider registry or infer health from a successful catalog refresh.
+- Use `ProviderHealthObservation` and immutable `ProviderHealthSnapshot` values. Missing, future-dated, and expired observations are `UNKNOWN`, never implicitly healthy.
+- Keep host-owned probing, refresh scheduling, circuit breakers, and atomic snapshot publication outside the provider-neutral inference API. The API consumes a snapshot supplier and adds no scheduler or network dependency.
+- Health policy is explicit: `DISABLED` preserves legacy behavior; `REQUIRE_KNOWN` allows fresh healthy/degraded states; `REQUIRE_HEALTHY` requires a fresh healthy state.
+- Capture one immutable health snapshot and one evaluation instant per planning operation. Recheck the latest published snapshot at dispatch.
+- Health-aware planning may exclude unhealthy candidates for unpinned AUTO/ADAPTIVE selection. An explicit model/provider pin that is unhealthy must fail with provider-unavailable; never substitute another provider.
+- Apply the same health contract, policy, planner filtering, dispatch guard, and tests in both `andalus-inference-api` and `andalus-harness`.
+- Provider-wide health is not model-specific readiness. Do not claim every model is healthy because its provider is healthy; add a distinct model-scoped contract only when a real use case requires it.
+
+## API compatibility and dependency governance
+
+Follow `docs/governance/API_COMPATIBILITY_AND_DEPENDENCY_GOVERNANCE.md` for public API classification, compatibility review, dependency direction, Maven enforcement rollout, and coordinated Framework/Runtime releases.
+
+- Treat public APIs, SPIs, serialized events/schemas, configuration, and persisted representations as compatibility-sensitive.
+- Framework must remain independent of the Runtime repository and keep infrastructure/vendor types out of neutral contracts.
+- Do not introduce speculative global Maven bans before M0 inventories module categories and existing dependency conflicts.
+- Record compatibility impact, downstream consumers, migration guidance, and conformance tests in every public-contract change.
+
+
+## Inference compatibility-copy guardrail
+
+- `andalus-harness` currently carries compatibility copies of the provider-neutral inference package. Keep those copies byte-for-byte aligned with `andalus-inference-api` while that compatibility arrangement remains approved.
+- Run `python3 scripts/check-inference-compatibility-parity.py` after changing inference production sources or the shared planning tests. CI runs this check before the Maven build.
+- After packaging, run `python3 scripts/check-inference-artifact-compatibility.py` to verify the compiled compatibility classes and detect duplicate entries inside either JAR. This does not replace downstream dependency-tree/classpath validation.
+- Keep Harness-specific integration/runtime tests distinct; do not force test-tree symmetry.
+- Do not delete or relocate compatibility classes until the M0/M1 inference migration plan and an ADR document artifact/JAR evidence, downstream consumers, source/binary/serialization compatibility, deprecation window and migration path.
+
+
+## Coordinated Andalus foundation consolidation
+
+The active foundation workstream is coordinated across `andalus-ai/andalus-framework` and `andalus-ai/andalus`; both repositories should progress in parallel.
+
+- Framework owns portable contracts, reusable semantics and framework-level implementations. Runtime owns deployment, CDI composition, concrete persistence/provider adapters and operational orchestration.
+- Make each change in its owning repository. When a contract and its runtime implementation must evolve together, use paired PRs with compatible API assumptions and migration notes.
+- Validate Framework and Runtime independently, then run the cross-repository compatibility gate against pinned revisions. Do not claim integration success from a single-repository build.
+- Keep Aljabr and downstream products outside this foundation consolidation workstream.
+- Preserve public/binary compatibility and persisted formats. Before removing or relocating a contract, map declarations, implementations, imports, CDI/service-loader wiring, resolved artifact/JAR contents and downstream consumers.
+- Reuse existing contracts and lifecycle/registry abstractions; do not create parallel plugin, capability, checkpoint, execution-context or cancellation APIs merely to bypass an unfinished dependency change.
+## Quarkus platform compatibility
+
+- The optional Quarkus integration modules currently align to Quarkus 4.0.1 through the repository root `quarkus.platform.version` property.
+- This version alignment does not make Quarkus a Framework-wide runtime requirement. Keep foundational contracts and portable modules free of Quarkus/CDI dependencies; only explicitly named integration/adapter modules may use them.
+- Keep Quarkus BOM and any Quarkus Maven plugin versions aligned. Prefer BOM-managed extension versions and do not independently pin platform components to bypass migration failures.
+- For major upgrades, follow `docs/architecture/QUARKUS4_MIGRATION.md`. Validate each Quarkus adapter and its tests separately from the plain-Java modules.
+- Do not make the Quarkus integration mandatory for consumers of portable Framework artifacts. Preserve optional dependency and module boundaries.
+
+
+## Provider invocation identity
+
+- Use Framework `ProviderInvocationContext` for one actual provider stream call; do not use agent execution ID as the invocation ID.
+- Generate a fresh invocation ID for every provider dispatch, including ReAct follow-up/tool rounds.
+- Keep unknown model ID, model revision, and standalone execution ID explicitly absent; never infer them from provider names, aliases, prompts, or model output.
+- Preserve the legacy `Provider` SPI through the context-aware overload's default delegation. Adapters that require provider-side attribution must explicitly override the context-aware method.
+- Usage emitted through a provider invocation callback is scoped to that invocation; aggregate agent listener usage is not authoritative per-call usage.
+- Invocation identity is correlation metadata, not authorization. It must not contain prompts, credentials, tenant claims, or budget scopes.
+- Do not claim hard budget enforcement until trusted runtime identity, authoritative invocation-scoped usage, conservative reservation, and durable reconciliation are wired and tested.
