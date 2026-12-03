@@ -1,52 +1,30 @@
 package tech.kayys.andalus.agent.client;
 
-import java.util.Objects;
-import io.smallrye.mutiny.Uni;
-import tech.kayys.andalus.agent.spi.AgentRequest;
-import tech.kayys.andalus.agent.spi.AgentResponse;
+import java.util.concurrent.CompletionStage;
+import tech.kayys.andalus.agent.AgentRequest;
+import tech.kayys.andalus.agent.AgentResponse;
 import tech.kayys.andalus.execution.AgentCallerContext;
 
 /**
- * Runtime-neutral client contract for invoking a logical Andalus agent.
+ * Runtime-neutral client contract for invoking an explicitly selected logical agent.
  *
- * <p>Authenticated invocations must preserve the caller snapshot created by
- * the trusted application boundary. Implementations must not infer identity
- * or authorization claims from request content.</p>
+ * <p>The caller snapshot must be created at a trusted authentication boundary.
+ * Implementations must enforce tenant-scoped agent resolution and invocation
+ * authorization, and must never infer caller identity from request content.</p>
  */
+@FunctionalInterface
 public interface AgentClient {
-    /** Executes an unscoped request; authenticated runtime implementations may reject this path. */
-    Uni<AgentResponse> execute(AgentRequest request);
-
     /**
-     * Executes with a trusted caller snapshot.
+     * Executes one agent turn.
      *
-     * <p>The compatibility default permits only a completely unscoped anonymous
-     * request. Implementations that cannot propagate authenticated identity fail closed.</p>
+     * @param request canonical Framework request; caller identity in this request
+     *        is descriptive only and must not replace {@code caller}
+     * @param caller trusted immutable caller context
+     * @param agentId explicit logical agent identifier; no implicit default is allowed
+     * @return completion stage for the canonical Framework response
      */
-    default Uni<AgentResponse> execute(AgentRequest request, AgentCallerContext caller) {
-        Objects.requireNonNull(caller, "caller");
-        if (caller.principalType() == AgentCallerContext.PrincipalType.ANONYMOUS
-                && caller.tenantId() == null
-                && caller.roles().isEmpty()
-                && caller.permissions().isEmpty()) {
-            return execute(request);
-        }
-        return Uni.createFrom().failure(new UnsupportedOperationException(
-                "AgentClient implementation does not support trusted caller context; refusing to drop identity"));
-    }
-
-    /**
-     * Executes against an explicitly selected logical agent.
-     *
-     * <p>There is deliberately no compatibility fallback: an implementation
-     * must override this method to honor agent selection and tenant-aware
-     * invocation authorization.</p>
-     */
-    default Uni<AgentResponse> execute(AgentRequest request, AgentCallerContext caller, String agentId) {
-        if (agentId == null || agentId.isBlank()) {
-            return Uni.createFrom().failure(new IllegalArgumentException("agentId is required"));
-        }
-        return Uni.createFrom().failure(new UnsupportedOperationException(
-                "AgentClient implementation does not support explicit agent selection"));
-    }
+    CompletionStage<AgentResponse> execute(
+            AgentRequest request,
+            AgentCallerContext caller,
+            String agentId);
 }
