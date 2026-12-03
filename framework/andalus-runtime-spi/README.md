@@ -9,8 +9,22 @@ default implementations.
 
 The module currently spans several runtime-facing concerns, including execution,
 context planning, event/ledger support, governance and approvals, audit, quotas,
-turn state, and tool routing. Keep this scope description aligned with the actual
-source inventory; do not infer that every class is an SPI from the artifact name.
+turn state, tool routing, and the runtime-neutral `AgentClient` invocation contract.
+Keep this scope description aligned with the actual source inventory; do not infer
+that every class is an SPI from the artifact name.
+
+## Agent client contract
+
+`tech.kayys.andalus.agent.client.AgentClient` is the portable client boundary for
+runtime agent invocation. It carries the shared `AgentRequest`/`AgentResponse`
+types and the trusted `AgentCallerContext`.
+
+- Authenticated caller context is passed explicitly and must not be inferred from request content.
+- The compatibility default permits only an unscoped anonymous request.
+- Explicit agent selection fails closed unless an implementation overrides the selected-agent method.
+- Runtime implementations own tenant-aware agent resolution, invocation authorization, execution budgets, and cancellation wiring.
+
+The previous REST-local `AgentClient` package is retained as a deprecated compatibility alias in the runtime repository. New consumers should depend on this Framework contract rather than the REST API artifact.
 
 ## Dependency boundary
 
@@ -20,6 +34,7 @@ The module currently depends on:
 - `andalus-agent`
 - `andalus-tool`
 - `andalus-provider`
+- `andalus-spi`
 
 It does not declare CDI or persistence-driver dependencies. Runtime-specific
 composition, CDI wiring, service deployment, transport endpoints, operational
@@ -37,12 +52,7 @@ part of its consumer surface. Before moving a type or splitting this module:
 3. Preserve source/binary compatibility through an explicit migration or versioning
    decision.
 4. Add contract/conformance tests and packaged-artifact checks.
-5. Verify the resolved runtime classpath before deleting compatibility copies.
-
-The long-term direction may be to extract cohesive contract and implementation
-areas into smaller artifacts, but do so only after the consumer map and dependency
-graph justify the split. Do not create a module per package or perform a mechanical
-139-file split.
+5. Verify downstream runtime compatibility before removing compatibility copies.
 
 ## Testing
 
