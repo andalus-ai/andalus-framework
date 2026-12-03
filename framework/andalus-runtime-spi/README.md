@@ -16,15 +16,14 @@ that every class is an SPI from the artifact name.
 ## Agent client contract
 
 `tech.kayys.andalus.agent.client.AgentClient` is the portable client boundary for
-runtime agent invocation. It carries the shared `AgentRequest`/`AgentResponse`
-types and the trusted `AgentCallerContext`.
+runtime agent invocation. It uses the canonical Framework `tech.kayys.andalus.agent.AgentRequest`
+and `AgentResponse` types plus the trusted `AgentCallerContext`.
 
-- Authenticated caller context is passed explicitly and must not be inferred from request content.
-- The compatibility default permits only an unscoped anonymous request.
-- Explicit agent selection fails closed unless an implementation overrides the selected-agent method.
-- Runtime implementations own tenant-aware agent resolution, invocation authorization, execution budgets, and cancellation wiring.
-
-The previous REST-local `AgentClient` package is retained as a deprecated compatibility alias in the runtime repository. New consumers should depend on this Framework contract rather than the REST API artifact.
+- Each invocation requires an explicit logical agent ID and trusted caller context.
+- The caller snapshot must come from verified authentication data, not request content.
+- Implementations own tenant-scoped agent resolution, invocation authorization, execution budgets, and cancellation wiring.
+- The contract uses `CompletionStage` and does not depend on Mutiny, REST, CDI, or a specific transport.
+- The runtime repository retains its former REST-local `AgentClient` as a deprecated compatibility surface and adapts it to this contract.
 
 ## Dependency boundary
 
@@ -34,7 +33,6 @@ The module currently depends on:
 - `andalus-agent`
 - `andalus-tool`
 - `andalus-provider`
-- `andalus-spi`
 
 It does not declare CDI or persistence-driver dependencies. Runtime-specific
 composition, CDI wiring, service deployment, transport endpoints, operational
