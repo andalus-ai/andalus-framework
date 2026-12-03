@@ -59,3 +59,25 @@ jobs:
           -pl andalus-inference-provider-bridge-quarkus
           -am verify
           -Pci
+
+  runtime-agent-client-contract:
+    name: Runtime Agent Client Contract
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Framework
+        uses: actions/checkout@v4
+
+      - name: Setup GraalVM (Java 25)
+        uses: actions/setup-java@v4
+        with:
+          distribution: graalvm
+          java-version: "25"
+          cache: maven
+
+      - name: Build runtime SPI and its reactor dependencies
+        run: >-
+          ./mvnw -B -ntp
+          -f framework/pom.xml
+          -pl andalus-runtime-spi
+          -am verify
+          -Pci

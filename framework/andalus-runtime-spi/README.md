@@ -9,8 +9,21 @@ default implementations.
 
 The module currently spans several runtime-facing concerns, including execution,
 context planning, event/ledger support, governance and approvals, audit, quotas,
-turn state, and tool routing. Keep this scope description aligned with the actual
-source inventory; do not infer that every class is an SPI from the artifact name.
+turn state, tool routing, and the runtime-neutral `AgentClient` invocation contract.
+Keep this scope description aligned with the actual source inventory; do not infer
+that every class is an SPI from the artifact name.
+
+## Agent client contract
+
+`tech.kayys.andalus.agent.client.AgentClient` is the portable client boundary for
+runtime agent invocation. It uses the canonical Framework `tech.kayys.andalus.agent.AgentRequest`
+and `AgentResponse` types plus the trusted `AgentCallerContext`.
+
+- Each invocation requires an explicit logical agent ID and trusted caller context.
+- The caller snapshot must come from verified authentication data, not request content.
+- Implementations own tenant-scoped agent resolution, invocation authorization, execution budgets, and cancellation wiring.
+- The contract uses `CompletionStage` and does not depend on Mutiny, REST, CDI, or a specific transport.
+- The runtime repository retains its former REST-local `AgentClient` as a deprecated compatibility surface and adapts it to this contract.
 
 ## Dependency boundary
 
@@ -37,12 +50,7 @@ part of its consumer surface. Before moving a type or splitting this module:
 3. Preserve source/binary compatibility through an explicit migration or versioning
    decision.
 4. Add contract/conformance tests and packaged-artifact checks.
-5. Verify the resolved runtime classpath before deleting compatibility copies.
-
-The long-term direction may be to extract cohesive contract and implementation
-areas into smaller artifacts, but do so only after the consumer map and dependency
-graph justify the split. Do not create a module per package or perform a mechanical
-139-file split.
+5. Verify downstream runtime compatibility before removing compatibility copies.
 
 ## Testing
 
