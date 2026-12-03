@@ -1,43 +1,35 @@
 package tech.kayys.andalus.agent.client;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.Test;
-import tech.kayys.andalus.agent.spi.AgentRequest;
-import tech.kayys.andalus.agent.spi.AgentResponse;
+import tech.kayys.andalus.agent.AgentRequest;
+import tech.kayys.andalus.agent.AgentResponse;
 import tech.kayys.andalus.execution.AgentCallerContext;
 
 class AgentClientTest {
     @Test
-    void compatibilityDefaultAllowsOnlyUnscopedAnonymousRequests() {
-        AgentResponse expected = AgentResponse.builder().answer("ok").build();
-        AgentClient client = request -> io.smallrye.mutiny.Uni.createFrom().item(expected);
-        AgentRequest request = AgentRequest.builder().prompt("hello").build();
+    void carriesCanonicalRequestExplicitAgentAndTrustedCaller() {
+        AgentClient client = (request, caller, agentId) -> CompletableFuture.completedFuture(
+                AgentResponse.success(request.content()).withMetadata("agentId", agentId));
+        AgentRequest request = AgentRequest.builder()
+                .sessionId("session-a")
+                .content("hello")
+                .metadata(Map.of("channel", "avatar"))
+                .build();
+        AgentCallerContext caller = AgentCallerContext.user(
+                "tenant-a", "user-a", Set.of("member"), Set.of("agent:run"));
 
-        assertThat(client.execute(request, AgentCallerContext.anonymous(null))
-                .await().indefinitely()).isSameAs(expected);
+        AgentResponse response = client.execute(request, caller, "agent-a").toCompletableFuture().join();
 
-        assertThatThrownBy(() -> client.execute(request,
-                AgentCallerContext.user("tenant-a", "user-a", Set.of(), Set.of()))
-                .await().indefinitely())
-                .isInstanceOf(UnsupportedOperationException.class)
-                .hasMessageContaining("refusing to drop identity");
-    }
-
-    @Test
-    void explicitAgentSelectionFailsClosedUnlessImplementationOverridesIt() {
-        AgentClient client = request -> io.smallrye.mutiny.Uni.createFrom()
-                .item(AgentResponse.builder().answer("ok").build());
-        AgentRequest request = AgentRequest.builder().prompt("hello").build();
-        AgentCallerContext caller = AgentCallerContext.user("tenant-a", "user-a", Set.of(), Set.of());
-
-        assertThatThrownBy(() -> client.execute(request, caller, "agent-a").await().indefinitely())
-                .isInstanceOf(UnsupportedOperationException.class)
-                .hasMessageContaining("explicit agent selection");
-        assertThatThrownBy(() -> client.execute(request, caller, " ").await().indefinitely())
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("agentId is required");
+        assertThat(response.success()).isTrue();
+        assertThat(response.content()).isEqualTo("hello");
+        assertThat(response.metadata()).containsEntry("agentId", "agent-a");
+        assertThat(request.sessionId()).isEqualTo("session-a");
+        assertThat(caller.tenantId()).isEqualTo("tenant-a");
+        assertThat(caller.permissions()).containsExactly("agent:run");
     }
 }
