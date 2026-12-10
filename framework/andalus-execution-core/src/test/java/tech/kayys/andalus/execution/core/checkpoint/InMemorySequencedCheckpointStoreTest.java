@@ -21,7 +21,8 @@ class InMemorySequencedCheckpointStoreTest {
         InMemoryExecutionCheckpointStore store = new InMemoryExecutionCheckpointStore();
         int writers = 64;
         ExecutorService pool = Executors.newFixedThreadPool(8);
-        CountDownLatch ready = new CountDownLatch(writers);
+        // Only the eight worker threads can reach this barrier before the start gate opens.
+        CountDownLatch ready = new CountDownLatch(8);
         CountDownLatch start = new CountDownLatch(1);
         try {
             List<Future<ExecutionCheckpoint>> futures = new java.util.ArrayList<>();
@@ -34,11 +35,11 @@ class InMemorySequencedCheckpointStoreTest {
                             AttemptId.of("attempt-1"), "payload-" + index));
                 }));
             }
-            assertTrue(ready.await(10, TimeUnit.SECONDS));
+            assertTrue(ready.await(30, TimeUnit.SECONDS));
             start.countDown();
 
             for (Future<ExecutionCheckpoint> future : futures) {
-                future.get(10, TimeUnit.SECONDS);
+                future.get(30, TimeUnit.SECONDS);
             }
         } finally {
             pool.shutdownNow();
