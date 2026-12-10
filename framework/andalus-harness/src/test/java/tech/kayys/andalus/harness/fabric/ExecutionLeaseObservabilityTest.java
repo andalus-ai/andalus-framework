@@ -30,7 +30,7 @@ class ExecutionLeaseObservabilityTest {
                 return new ExecutionLease(id, holder, token, Instant.now(), Instant.now().plus(duration));
             }
             @Override public boolean renewLease(String id, String holder, FencingToken fence, Duration duration) {
-                renewed.countDown();
+                renewalObserved.countDown();
                 return true;
             }
             @Override public boolean releaseLease(String id, String holder, FencingToken fence) { return true; }
