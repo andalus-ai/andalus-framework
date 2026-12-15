@@ -35,7 +35,20 @@ The Framework must remain usable in embedded Java applications and alternative r
 - Framework public contracts must not expose Quarkus, CDI, database, transport, or provider SDK types.
 - Preserve public constructors, serialized forms, and legacy behavior with adapters and deprecation windows where needed.
 
-## 4. M0 source inventory
+## 4. Current checkpoint source state (2026-12-15)
+
+The earlier same-FQN collision between the engine and Runtime-SPI `tech.kayys.andalus.execution.CheckpointStore` declarations is no longer present in current Framework source. The former engine declaration path is absent; the engine-local snapshot port is now `tech.kayys.andalus.engine.snapshot.EngineSnapshotStore`. Do not repeat that completed rename or describe the historical collision as a current source defect.
+
+Several distinct checkpoint/state contracts remain and must not be conflated:
+
+- `andalus-execution-api`: portable `ExecutionCheckpoint` persistence contract with atomic sequencing semantics.
+- `andalus-state-api`: state-layer checkpoint persistence contract.
+- `andalus-runtime-spi`: legacy `AgentContext` snapshot contract still consumed by Runtime.
+- `andalus-engine`: engine-local `ExecutionSnapshot` port under the distinct `EngineSnapshotStore` name.
+
+Runtime currently has a compatibility path that prefers its lifecycle `ExecutionCheckpointStore` and falls back to the legacy `AgentContext` store when no lifecycle checkpoint exists. This means the Framework ownership migration is partially complete, while Runtime recovery still has two representations. The next task is writer/reader/codec/store mapping and a coordinated migration decision—not another Framework checkpoint interface.
+
+## 5. M0 source inventory
 
 The source audit must enumerate, for each module:
 
@@ -48,7 +61,7 @@ The source audit must enumerate, for each module:
 
 The initial review has already identified the need to investigate `andalus-runtime-spi` and `andalus-spi` as possible contract-boundary candidates. Their names are not evidence that their dependency surfaces are portable. Inspect their actual dependency trees and consumers before moving or merging anything.
 
-## 5. M1 contract consolidation sequence
+## 6. M1 contract consolidation sequence
 
 1. Map each contract declaration to all implementations, adapters, callers, tests, and published artifacts.
 2. Choose one canonical owner based on semantics and dependency direction.
@@ -58,7 +71,7 @@ The initial review has already identified the need to investigate `andalus-runti
 6. Deprecate duplicate contracts only after downstream adoption is demonstrated.
 7. Remove legacy contracts only in an explicitly versioned breaking release with migration notes.
 
-## 6. Quality gates
+## 7. Quality gates
 
 - Framework core/API modules compile and test without Quarkus or Runtime artifacts on the classpath.
 - Dependency graph is acyclic and follows the published module ownership policy.
@@ -68,6 +81,6 @@ The initial review has already identified the need to investigate `andalus-runti
 - Runtime implementations pass the Framework conformance suite in cross-repository CI.
 - API compatibility tooling remains report-only until a valid immutable release baseline exists.
 
-## 7. Out of scope
+## 8. Out of scope
 
 Do not move application workflows or product-specific behavior into Framework. Do not make the Framework a Quarkus extension-only library. Do not add a second plugin system, capability registry, workflow engine, provider SPI, inference planner, checkpoint API, or general-purpose decision engine to work around unfinished consolidation.
