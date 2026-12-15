@@ -65,6 +65,8 @@ These are POM-level findings, not proof that each dependency leaks into public s
 
 ## 6. M0 source inventory
 
+The current Framework nested aggregator lists 57 active child modules. This is a substantial modular surface; do not merge modules merely to reduce the count. First identify which modules provide stable contracts, coherent implementations, optional adapters, or redundant boundaries.
+
 The source audit must enumerate, for each module:
 
 - Artifact ID, packaging, Java baseline, direct dependencies, transitive dependencies and downstream consumers.
