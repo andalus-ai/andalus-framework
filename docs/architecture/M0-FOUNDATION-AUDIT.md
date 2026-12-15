@@ -61,21 +61,19 @@ A deeper consumer/overlap pass adds two important qualifications:
 **Updated conclusion:** the confirmed problem is the POM's inaccurate "no implementations" claim and a broad artifact boundary—not evidence that every default implementation is misplaced. Some types are legitimate dependency-light reference implementations; others may be runtime composition conveniences. Keep them in place until ownership, consumer, and compatibility maps are complete.
 **Required action:** inventory each public type by role (contract/value type, default implementation, in-memory/test adapter), identify Framework and Runtime consumers, and only then decide whether implementations should move to a separate artifact. Do not relocate classes or change artifact contents before checking package/binary compatibility and downstream dependencies. Update the POM/module description to accurately describe the current responsibility once the inventory is reviewed.
 
-### 2.2.2 Checkpoint FQN collision remains in the source tree
+### 2.2.2 Checkpoint contracts: historical FQN collision resolved; semantic overlap remains
 
-The checkpoint migration described in ADR-0002 is only partially applied:
+The earlier same-FQN collision between the engine and Runtime-SPI checkpoint contracts has been resolved in current Framework source:
 
-- `framework/andalus-runtime-spi/src/main/java/tech/kayys/andalus/execution/CheckpointStore.java` still declares `tech.kayys.andalus.execution.CheckpointStore` over `String` execution IDs and `AgentContext` payloads.
-- `framework/andalus-engine/src/main/java/tech/kayys/andalus/execution/CheckpointStore.java` still declares the **same fully qualified class name**, but over `UUID` and engine `ExecutionSnapshot` payloads.
-- The engine now also has the replacement `tech.kayys.andalus.engine.snapshot.EngineSnapshotStore`, with an `Optional<ExecutionSnapshot>` latest lookup, but the old colliding source declaration has not been removed.
-- Runtime Core's POM directly declares both `andalus-runtime-spi` and `andalus-engine`. Runtime Core's `InMemoryCheckpointStore` implements the Runtime-SPI contract, while the old engine contract has no implementation/call site found in the Framework source search.
+- `framework/andalus-runtime-spi/src/main/java/tech/kayys/andalus/execution/CheckpointStore.java` remains and stores `AgentContext` values using String execution IDs.
+- The former `framework/andalus-engine/src/main/java/tech/kayys/andalus/execution/CheckpointStore.java` path is absent from the current default branch.
+- The engine-local snapshot port is now `tech.kayys.andalus.engine.snapshot.EngineSnapshotStore`, with a distinct FQN and `ExecutionSnapshot` payload.
+- `andalus-execution-api` retains the separate `tech.kayys.andalus.execution.checkpoint.CheckpointStore` for versioned `ExecutionCheckpoint` records.
+- `andalus-state-api` retains `tech.kayys.andalus.state.checkpoint.CheckpointStore` for state-layer checkpoints.
 
-This is a concrete **same-FQN classpath collision risk** across two direct Framework artifacts, not merely two similarly named APIs. The contracts are incompatible at the method-signature and payload level. A consumer resolving both artifacts cannot safely rely on classpath ordering to select the intended type.
+**Correction:** do not continue reporting the former engine/Runtime-SPI same-FQN collision as present in current Framework source. The current issue is semantic overlap and multiple recovery/state representations, not that historical duplicate FQN.
 
-**Severity:** P1 integration/API-governance risk pending packaged-artifact verification. Do not call this a confirmed runtime failure until the resolved dependency graph and JAR contents are inspected; the full Framework build currently blocks that check.
-
-**Required next action:** complete external consumer and release-compatibility review for the engine declaration, then remove the stale engine `CheckpointStore` source/artifact entry in a coordinated migration to `EngineSnapshotStore`. Do not add a same-FQN compatibility alias. The Runtime-SPI `CheckpointStore` remains a distinct live Runtime contract until its own AgentContext recovery migration is completed. Verify the result with duplicate-FQN JAR/classpath tests before merging.
-
+**Remaining action:** map writers, readers, adapters, serializers, consumers and persisted payloads for each remaining contract. Decide which represent distinct state domains and which are temporary compatibility paths. The Runtime-SPI `AgentContext` store remains a live legacy recovery contract; Runtime's newer execution checkpoint path is a separate candidate for canonical execution recovery. Preserve both until a coordinated migration proves the mapping and restart behavior.
 ### 2.3 Important precision
 
 - The inspected POM proves declared dependencies, not the exact transitive dependency impact of every published artifact.
@@ -227,17 +225,20 @@ The current Framework source contains:
 
 Still unverified: complete cross-repository and external consumer scan, Framework and Runtime clean builds, binary compatibility, dependency resolution, runtime context propagation, and tests for linear versus graph execution.
 
-### 9.2 CheckpointStore: duplicate FQN remains present
+### 9.2 CheckpointStore: historical duplicate FQN removed; recovery migration remains
 
-Current source search still finds two declarations with the same FQN `tech.kayys.andalus.execution.CheckpointStore`:
+A fresh fetch of the current default-branch source confirms:
 
-- `framework/andalus-engine/src/main/java/tech/kayys/andalus/execution/CheckpointStore.java` — stores/restores engine `ExecutionSnapshot`.
-- `framework/andalus-runtime-spi/src/main/java/tech/kayys/andalus/execution/CheckpointStore.java` — saves/loads runtime `AgentContext`.
+- Runtime-SPI still declares `tech.kayys.andalus.execution.CheckpointStore` over String execution IDs and `AgentContext` values.
+- The former engine declaration at `framework/andalus-engine/src/main/java/tech/kayys/andalus/execution/CheckpointStore.java` is absent (repository contents API returns 404).
+- The engine snapshot contract is now `tech.kayys.andalus.engine.snapshot.EngineSnapshotStore`, a distinct FQN for `ExecutionSnapshot`.
+- The execution API retains its separate `execution.checkpoint.CheckpointStore` for `ExecutionCheckpoint`; state API retains its state-layer `CheckpointStore`.
 
-The separately named `andalus-execution-api/.../execution/checkpoint/CheckpointStore` and `andalus-state-api/.../state/checkpoint/CheckpointStore` also remain distinct contracts. This is a confirmed source-level duplicate FQN; its exact resolved classpath/build failure mode has not been reproduced here.
+**Correction to the earlier 2026-11-15 follow-up:** the statement that the same-FQN collision remained is stale. The current Framework source no longer contains the engine declaration, consistent with the implementation status recorded in ADR-0002. Do not reintroduce or repeat that migration.
 
-**Priority:** complete the writer/reader/implementation/serialization map for each checkpoint path before renaming or deleting any contract. Preserve recovery behavior and stored-data compatibility.
+The broader recovery design is not yet consolidated. Runtime Core still injects the legacy Runtime-SPI `CheckpointStore` and also optionally resolves `ExecutionCheckpointStore`. Its resume helper prefers the lifecycle checkpoint context when present and falls back to the legacy `AgentContext` store when no lifecycle checkpoint exists. This is a compatibility bridge, not proof that the two representations have identical durability or recovery semantics.
 
+**Required next action:** complete the cross-repository writer/reader/serializer/store map; establish which store is authoritative for new writes; verify production CDI wiring and durable adapter selection; define backfill/legacy fallback and retirement behavior; and add restart, stale-writer, cancellation and idempotent-resume tests. Keep the state-layer checkpoint API separate unless its actual semantics and consumers justify a different decision.
 ### 9.3 Framework and Runtime build topology
 
 - Framework root POM declares `maven.compiler.release=25` and imports the Quarkus BOM. Its nested `framework/pom.xml` imports the same Quarkus BOM again.
