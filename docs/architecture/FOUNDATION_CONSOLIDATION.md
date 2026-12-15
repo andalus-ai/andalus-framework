@@ -48,7 +48,22 @@ Several distinct checkpoint/state contracts remain and must not be conflated:
 
 Runtime currently has a compatibility path that prefers its lifecycle `ExecutionCheckpointStore` and falls back to the legacy `AgentContext` store when no lifecycle checkpoint exists. This means the Framework ownership migration is partially complete, while Runtime recovery still has two representations. The next task is writer/reader/codec/store mapping and a coordinated migration decision—not another Framework checkpoint interface.
 
-## 5. M0 source inventory
+## 5. Focused dependency-boundary evidence
+
+A direct inspection of the current module POMs confirms that the Framework repository is not uniformly plain-Java/portable today:
+
+| Module | Current POM evidence | Required treatment |
+|---|---|---|
+| `andalus-spi` | Direct dependency on `io.smallrye.reactive:mutiny:2.1.0` | Inspect whether reactive types appear in public SPI signatures. Remove or isolate the dependency only if the public contract can remain source/binary compatible. |
+| `andalus-plugin` | Depends on `quarkus-core`, Mutiny and JBoss Logging | Classify this as runtime/plugin implementation unless the actual source surface can be separated into portable API and optional Quarkus adapter. |
+| `andalus-observability` | Depends on `andalus-engine`, Quarkus Arc, Mutiny, Micrometer, OpenTelemetry, CDI and MicroProfile Config | High-priority dependency-direction review. Observability should not need the engine implementation; separate portable telemetry contracts from backend/CDI wiring where source usage permits. |
+| `andalus-graph` | Direct dependency on Quarkus Arc | Determine whether CDI is used only for discovery/wiring and can be moved to an adapter module. |
+| `andalus-hitl` | Includes Quarkus REST, Hibernate Reactive/Panache, mailer, scheduler, Vert.x and related integration dependencies | Treat as an infrastructure integration module, not a portable HITL contract artifact. Consider extracting contracts only after public API and consumer mapping. |
+| `andalus-runtime-spi` | Depends on Framework core, agent, tool and provider artifacts; prior audit inventories 139 production Java sources including concrete defaults and in-memory implementations | Correct the artifact description/ownership classification; do not move all implementation classes wholesale. |
+
+These are POM-level findings, not proof that each dependency leaks into public signatures. The source/API inventory must distinguish dependencies required by public types from dependencies used only by internal implementation. The `andalus-spi` hard-coded Mutiny 2.1.0 also needs alignment review against the Framework/Runtime platform BOMs.
+
+## 6. M0 source inventory
 
 The source audit must enumerate, for each module:
 
@@ -61,7 +76,7 @@ The source audit must enumerate, for each module:
 
 The initial review has already identified the need to investigate `andalus-runtime-spi` and `andalus-spi` as possible contract-boundary candidates. Their names are not evidence that their dependency surfaces are portable. Inspect their actual dependency trees and consumers before moving or merging anything.
 
-## 6. M1 contract consolidation sequence
+## 7. M1 contract consolidation sequence
 
 1. Map each contract declaration to all implementations, adapters, callers, tests, and published artifacts.
 2. Choose one canonical owner based on semantics and dependency direction.
@@ -71,7 +86,7 @@ The initial review has already identified the need to investigate `andalus-runti
 6. Deprecate duplicate contracts only after downstream adoption is demonstrated.
 7. Remove legacy contracts only in an explicitly versioned breaking release with migration notes.
 
-## 7. Quality gates
+## 8. Quality gates
 
 - Framework core/API modules compile and test without Quarkus or Runtime artifacts on the classpath.
 - Dependency graph is acyclic and follows the published module ownership policy.
@@ -81,6 +96,6 @@ The initial review has already identified the need to investigate `andalus-runti
 - Runtime implementations pass the Framework conformance suite in cross-repository CI.
 - API compatibility tooling remains report-only until a valid immutable release baseline exists.
 
-## 8. Out of scope
+## 9. Out of scope
 
 Do not move application workflows or product-specific behavior into Framework. Do not make the Framework a Quarkus extension-only library. Do not add a second plugin system, capability registry, workflow engine, provider SPI, inference planner, checkpoint API, or general-purpose decision engine to work around unfinished consolidation.
