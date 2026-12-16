@@ -236,3 +236,18 @@ Do not combine this migration with unrelated module renames or broad dependency 
 ## Current implementation status
 
 This ADR is a proposed target architecture. It does not change Framework or Runtime source code and does not assert implementation conformance. Implementation is blocked on the required consumer/payload inventory, contract tests, coordinated approval with ADR-0002 and an explicit release compatibility plan.
+
+
+## R1 contract reconciliation (2026-12-17)
+
+The Framework source inventory contains multiple lifecycle abstractions: invocation `ExecutionLifecycle`, control-plane `ExecutionLifecycleState`, generic `ExecutionState`/`ExecutionStateMachine`, and mobility `ExecutionStatus` with `ExecutionDurableState`. They are not interchangeable and must not be collapsed based on matching enum labels.
+
+The R1 disposition is:
+
+- Keep invocation authorization/obligation lifecycle separate from worker/control-plane lifecycle.
+- Treat `ExecutionLifecycleState` as the richer control-plane vocabulary candidate, not as an automatically approved replacement for Runtime's persisted status. Complete its consumer and compatibility map first.
+- Keep `ExecutionDurableState`/`ExecutionCursor` in the mobility/workflow scope; they do not represent the complete ReAct prompt/tool continuation state.
+- Use the existing `ExecutionCheckpoint` envelope for durable payload persistence. Runtime serializes its execution-specific continuation DTO into the opaque payload and owns the state transition arbiter, durable store, lease/fencing and recovery worker.
+- Do not introduce another Framework lifecycle enum, cancellation token or recovery SPI until a consumer-level gap is demonstrated.
+
+This reconciliation does not change public APIs or claim that Runtime currently conforms to the target lifecycle semantics.
