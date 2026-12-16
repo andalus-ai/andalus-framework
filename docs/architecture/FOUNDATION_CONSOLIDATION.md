@@ -101,3 +101,16 @@ The initial review has already identified the need to investigate `andalus-runti
 ## 9. Out of scope
 
 Do not move application workflows or product-specific behavior into Framework. Do not make the Framework a Quarkus extension-only library. Do not add a second plugin system, capability registry, workflow engine, provider SPI, inference planner, checkpoint API, or general-purpose decision engine to work around unfinished consolidation.
+
+
+## 10. R1 durable agent recovery contract reconciliation (2026-12-17)
+
+R1 has completed a source-level review of the existing checkpoint, lifecycle, mobility, provider and tool contracts. The disposition is recorded in [Execution Recovery and Lifecycle Consumer Map, section 12](EXECUTION-RECOVERY-CONSUMER-MAP.md).
+
+- Reuse `andalus-execution-api`'s `ExecutionCheckpoint` and `CheckpointStore` as the portable immutable checkpoint envelope/store port. Runtime owns its versioned agent execution payload codec and durable implementation.
+- Do not add a second generic checkpoint API or new recovery SPI at this stage.
+- Do not conflate `ExecutionLifecycle`, `ExecutionLifecycleState`, `ExecutionState`, `ExecutionStatus`, `ExecutionDurableState` or `ExecutionCursor`; their scopes and consumers differ.
+- Generic mobility cursor/state and physical `ResourceLease` are not substitutes for a ReAct continuation cursor or execution-worker fencing generation.
+- Current model/tool registries resolve live deployments and tools; they do not establish immutable historical provider/tool revisions or side-effect idempotency.
+- A host-owned revision-aware agent-definition resolver and provider configuration revision source are required. These are not Framework database responsibilities.
+- Framework source/API changes are not approved by R1. Reopen a contract change only when Runtime implementation evidence identifies a portable, multi-consumer gap that cannot be addressed with the existing envelope and Runtime adapters.
