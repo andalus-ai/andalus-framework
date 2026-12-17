@@ -371,7 +371,7 @@ class node_audit,node_tracing toneIndigo
 | Module | Description |
 |--------|-------------|
 | `andalus-agent` | ReAct, PlanAndSolve, Reflection, Research agents + `AgentOrchestrator` |
-| `andalus-engine` | Execution engine: `ExecutionGraph`, `ExecutionNode`, DAG scheduling |
+| `andalus-engine` | Legacy executable-node API (`ExecutionGraph`/`ExecutionNode` with node-owned execution); compatibility status is under audit |
 | `andalus-workflow` | Workflow definitions, steps, transitions, `WorkflowEngine` |
 | `andalus-execution-api` | `ExecutionPipeline`, `AgentInvocation`, interceptors, cancellation |
 | `andalus-execution-core` | Default pipeline implementation, chain, context, tokens |
