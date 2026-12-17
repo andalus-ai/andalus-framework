@@ -27,7 +27,7 @@ class AndalusInferenceRuntimeProducerTest {
         InferenceProvider provider = provider("openai", "gpt-test");
         when(provider.generateAsync(any())).thenReturn(CompletableFuture.completedFuture(
                 new CompletionResult("id", "gpt-test",
-                        List.of(Choice.of(Message.assistant("{\"ok\":true}"))),
+                        List.of(Choice.of(Message.assistant("{\\"ok\\":true}"))),
                         null, Map.of(), 1)));
 
         var runtime = AndalusInferenceRuntimeProducer.createRuntime(List.of(provider));
@@ -43,6 +43,35 @@ class AndalusInferenceRuntimeProducerTest {
     }
 
     @Test
+    void supportsADeploymentWithNoInferenceProviders() {
+        var runtime = AndalusInferenceRuntimeProducer.createRuntime(List.of());
+
+        var result = runtime.execute(InferenceRequest.of(
+                InferencePlan.direct("model-x", "missing", Set.of()), InferenceInput.of("hello")))
+                .toCompletableFuture().join();
+
+        assertEquals(InferenceStatus.PROVIDER_UNAVAILABLE, result.status());
+    }
+
+    @Test
+    void isolatesAProviderWhoseModelInventoryCannotBeRead() {
+        InferenceProvider unavailable = mock(InferenceProvider.class);
+        when(unavailable.listModels()).thenThrow(new IllegalStateException("endpoint details must not be logged"));
+        InferenceProvider available = provider("openai", "gpt-test");
+        when(available.generateAsync(any())).thenReturn(CompletableFuture.completedFuture(
+                new CompletionResult("id", "gpt-test",
+                        List.of(Choice.of(Message.assistant("{\\"ok\\":true}"))),
+                        null, Map.of(), 1)));
+
+        var runtime = AndalusInferenceRuntimeProducer.createRuntime(List.of(unavailable, available));
+        var result = runtime.execute(InferenceRequest.of(
+                InferencePlan.direct("gpt-test", "openai", Set.of()), InferenceInput.of("hello")))
+                .toCompletableFuture().join();
+
+        assertEquals(InferenceStatus.COMPLETED, result.status());
+    }
+
+    @Test
     void failsFastWhenProviderDoesNotDeclareStableIdentity() {
         InferenceProvider provider = provider(null, "model-x");
         assertThrows(IllegalStateException.class,
@@ -54,8 +83,10 @@ class AndalusInferenceRuntimeProducerTest {
         InferenceProvider first = provider("openai", "gpt-one");
         InferenceProvider second = provider("openai", "gpt-two");
 
-        assertThrows(IllegalStateException.class,
-                () -> AndalusInferenceRuntimeProducer.createRuntime(List.of(first, second)));
+        IllegalStateException failure = assertThrows(IllegalStateException.class,
+                () -> AndalusInferenceRuntimeProducer.createRuntime(List.of(second, first)));
+        assertTrue(failure.getMessage().contains("Multiple CDI inference providers"));
+        assertTrue(failure.getMessage().contains("openai"));
     }
 
     private static InferenceProvider provider(String providerId, String modelId) {
