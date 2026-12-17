@@ -74,21 +74,25 @@ public final class PluginLifecycleCoordinator implements PluginLifecycleManager 
                     lifecycleFailure.addSuppressed(publicationFailure);
                 }
                 List<Plugin> active = activePlugins(candidates);
+                boolean safeToStop = true;
                 try {
                     observer.beforeStopping(dependentFirst(active));
                 } catch (Exception observerFailure) {
                     lifecycleFailure.addSuppressed(observerFailure);
+                    safeToStop = false;
                 }
-                try {
-                    delegate.disablePlugin(id);
-                } catch (Exception rollbackFailure) {
-                    lifecycleFailure.addSuppressed(rollbackFailure);
-                }
-                try {
-                    withdrawCapabilitiesForStoppedPlugins(candidates);
-                    clearStoppedObservations(candidates);
-                } catch (Exception cleanupFailure) {
-                    lifecycleFailure.addSuppressed(cleanupFailure);
+                if (safeToStop) {
+                    try {
+                        delegate.disablePlugin(id);
+                    } catch (Exception rollbackFailure) {
+                        lifecycleFailure.addSuppressed(rollbackFailure);
+                    }
+                    try {
+                        withdrawCapabilitiesForStoppedPlugins(candidates);
+                        clearStoppedObservations(candidates);
+                    } catch (Exception cleanupFailure) {
+                        lifecycleFailure.addSuppressed(cleanupFailure);
+                    }
                 }
             }
 
@@ -230,7 +234,7 @@ public final class PluginLifecycleCoordinator implements PluginLifecycleManager 
      * Orders shutdown callbacks dependent-first. This order is independent of
      * registry enumeration order and follows declared, non-provided dependencies.
      */
-    private List<Plugin> dependentFirst(List<Plugin> affected) {
+    private List<Plugin> dependentFirst(List<Plugin> affected) throws Exception {
         List<Plugin> ordered = new ArrayList<>();
         Set<String> visited = new LinkedHashSet<>();
         for (Plugin plugin : affected) {
@@ -243,7 +247,7 @@ public final class PluginLifecycleCoordinator implements PluginLifecycleManager 
             Plugin dependency,
             List<Plugin> affected,
             Set<String> visited,
-            List<Plugin> ordered) {
+            List<Plugin> ordered) throws Exception {
         if (!visited.add(dependency.id())) {
             return;
         }
@@ -256,7 +260,7 @@ public final class PluginLifecycleCoordinator implements PluginLifecycleManager 
         ordered.add(dependency);
     }
 
-    private boolean dependsTransitivelyOn(Plugin plugin, String targetId, Set<String> visited) {
+    private boolean dependsTransitivelyOn(Plugin plugin, String targetId, Set<String> visited) throws Exception {
         if (!visited.add(plugin.id()) || plugin.manifest() == null
                 || plugin.manifest().dependencies() == null) {
             return false;
@@ -268,7 +272,14 @@ public final class PluginLifecycleCoordinator implements PluginLifecycleManager 
             if (targetId.equals(dependency.id())) {
                 return true;
             }
-            Optional<Plugin> dependencyPlugin = plugins.getPlugin(dependency.id());
+            Optional<Plugin> dependencyPlugin;
+            try {
+                dependencyPlugin = plugins.getPlugin(dependency.id());
+            } catch (Exception lookupFailure) {
+                throw new IllegalStateException(
+                        "Unable to resolve plugin dependency '" + dependency.id()
+                                + "' while preparing lifecycle transition", lookupFailure);
+            }
             if (dependencyPlugin.isPresent()
                     && dependsTransitivelyOn(dependencyPlugin.get(), targetId, visited)) {
                 return true;
