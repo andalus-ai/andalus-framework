@@ -223,3 +223,19 @@ The active foundation workstream is coordinated across `andalus-ai/andalus-frame
 - Usage emitted through a provider invocation callback is scoped to that invocation; aggregate agent listener usage is not authoritative per-call usage.
 - Invocation identity is correlation metadata, not authorization. It must not contain prompts, credentials, tenant claims, or budget scopes.
 - Do not claim hard budget enforcement until trusted runtime identity, authoritative invocation-scoped usage, conservative reservation, and durable reconciliation are wired and tested.
+
+
+## Durable agent execution recovery guardrails
+
+Before changing agent pause, resume, retry, checkpoint, or recovery behavior, read `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md`, ADR-0002, ADR-0003 and ADR-0004.
+
+- Reuse `andalus-execution-api`'s immutable `ExecutionCheckpoint` and `CheckpointStore` as the portable checkpoint envelope and persistence port. Do not add a second generic checkpoint store or another recovery SPI without a documented consumer gap.
+- Keep Runtime-specific agent execution DTOs, codecs, durable stores, transaction boundaries, recovery workers, agent-definition revision resolution, provider configuration resolution, leases/fencing and tool invocation ledgers in the Runtime repository.
+- Do not treat `ExecutionDurableState`/`ExecutionCursor`, `ExecutionState`, `ExecutionStatus`, `ExecutionLifecycle` and `ExecutionLifecycleState` as interchangeable. Map each contract to its actual consumers before selecting or changing a canonical lifecycle model.
+- `CheckpointRestorer` is a generic adapter seam, not proof that an agent execution can be resumed. Do not pass it a fabricated durable state or a generic workflow cursor as a substitute for a ReAct continuation state.
+- `ResourceLease` is a physical-resource reservation contract, not an execution-worker lease or fencing token. Do not reuse it for worker fencing without proving its semantics and consumers.
+- `ModelRegistry` and `ModelDeploymentRegistry` describe model metadata and currently registered live deployments. They do not provide immutable historical provider/model configuration revisions; never persist provider instances or assume a current deployment recreates an old run.
+- `ToolResolver` resolves current tools. It does not by itself provide version pinning, idempotency, side-effect reconciliation or an invocation ledger.
+- `AgentDefinition` is a definition value, not a revision repository. Its metadata version and identity must not be mistaken for a durable immutable content revision unless the host's persistence contract proves that guarantee.
+- Resume revalidates current caller authorization and tenant ownership. Checkpoint data is never an authorization grant; secrets are re-resolved from the host.
+- Keep pause cooperative and fail closed when a complete continuation cursor or side-effect reconciliation is unavailable.
