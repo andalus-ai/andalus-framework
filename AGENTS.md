@@ -69,7 +69,8 @@ The deterministic-first Decision Engine and optional AI Decision Model are docum
 
 Before adding decision/orchestration APIs, read `docs/architecture/DECISION_ENGINE.md` and `docs/architecture/DECISION_ENGINE_SOURCE_AUDIT.md`.
 
-- Reuse the existing ExecutionGraph/ExecutionNode/ExecutionEdge and WorkflowEngine; do not add a parallel PlanGraph or workflow engine.
+- Reuse existing graph and workflow contracts; do not add a parallel PlanGraph or workflow engine. The canonical declarative dependency/data-flow graph is `tech.kayys.andalus.workflow.graph.ExecutionGraph` with `GraphScheduler`. The separate `tech.kayys.andalus.execution.ExecutionGraph` is an executable-node API with different semantics; do not treat it as an alias or silently migrate callers between them. See `docs/architecture/EXECUTION_GRAPH_OWNERSHIP_AUDIT.md` before changing either surface.
+- Keep graph-node readiness (`workflow.graph.GraphScheduler`) distinct from whole-execution admission/placement (`execution.control.ExecutionScheduler`). The legacy `tech.kayys.andalus.execution.ExecutionScheduler` is a third, graph-node scheduling API and must be audited independently before deprecation.
 - Keep capability routing, model routing and agent routing as distinct responsibilities.
 - Reuse CapabilityRegistry/CapabilityRouter for capability selection; do not create another capability catalog.
 - Reuse InferenceProvider for model invocation; a DecisionModel SPI, if needed, is a narrow semantic adapter, not a second inference-provider abstraction.
