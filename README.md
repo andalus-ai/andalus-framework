@@ -602,3 +602,4 @@ The Decision Engine must work without an LLM. An optional Decision Model can pro
 
 - [Decision Engine architecture](docs/architecture/DECISION_ENGINE.md) describes the deterministic-first design and optional advisory Decision Model.
 - [Decision Engine source audit](docs/architecture/DECISION_ENGINE_SOURCE_AUDIT.md) maps existing framework contracts and identifies gaps to address without duplicating execution, workflow, capability, inference or authorization APIs.
+- [Execution Graph ownership audit](docs/architecture/EXECUTION_GRAPH_OWNERSHIP_AUDIT.md) distinguishes the canonical declarative workflow graph from the legacy executable-node graph and maps the required compatibility checks.
