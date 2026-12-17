@@ -371,7 +371,7 @@ class node_audit,node_tracing toneIndigo
 | Module | Description |
 |--------|-------------|
 | `andalus-agent` | ReAct, PlanAndSolve, Reflection, Research agents + `AgentOrchestrator` |
-| `andalus-engine` | Execution engine: `ExecutionGraph`, `ExecutionNode`, DAG scheduling |
+| `andalus-engine` | Legacy executable-node API (`ExecutionGraph`/`ExecutionNode` with node-owned execution); compatibility status is under audit |
 | `andalus-workflow` | Workflow definitions, steps, transitions, `WorkflowEngine` |
 | `andalus-execution-api` | `ExecutionPipeline`, `AgentInvocation`, interceptors, cancellation |
 | `andalus-execution-core` | Default pipeline implementation, chain, context, tokens |
@@ -602,3 +602,4 @@ The Decision Engine must work without an LLM. An optional Decision Model can pro
 
 - [Decision Engine architecture](docs/architecture/DECISION_ENGINE.md) describes the deterministic-first design and optional advisory Decision Model.
 - [Decision Engine source audit](docs/architecture/DECISION_ENGINE_SOURCE_AUDIT.md) maps existing framework contracts and identifies gaps to address without duplicating execution, workflow, capability, inference or authorization APIs.
+- [Execution Graph ownership audit](docs/architecture/EXECUTION_GRAPH_OWNERSHIP_AUDIT.md) distinguishes the canonical declarative workflow graph from the legacy executable-node graph and maps the required compatibility checks.
