@@ -98,3 +98,34 @@ The coordinator's provider publication set is process-local. The capability
 registry remains the source of truth for current provider visibility. Durable
 plugin state, crash recovery, cross-process lifecycle coordination, and distributed
 leases are separate concerns and are not implied by this class.
+
+
+## Host lifecycle observers
+
+The coordinator also accepts an optional `PluginLifecycleObserver`. This is a
+neutral host integration seam; the plugin module does not depend on inference,
+transport, storage, or another optional runtime subsystem.
+
+- `afterStarted(plugin)` runs only after the delegate reports successful activation.
+- `beforeStopping(plugins)` runs before the delegate is asked to disable or unload
+  the target plugin.
+- The shutdown list is dependent-first, so consumers can withdraw dependent
+  resources before their dependencies.
+- If `beforeStopping` fails (for example, an inference drain timeout), the
+  coordinator does not invoke plugin shutdown. The plugin remains active and the
+  failure is propagated.
+- The existing three-argument constructor remains compatible and uses a no-op
+  observer. Hosts opt in through the four-argument constructor.
+- Observers should be idempotent. If the delegate's stop subsequently fails, the
+  plugin remains active/errored and a later shutdown attempt may invoke the
+  observer again.
+
+The observer is deliberately batch-oriented for shutdown so a host can close
+admission and drain the complete affected dependency closure before any plugin
+resource is released.
+
+This hook does not automatically discover inference providers inside a plugin.
+The host observer must have an explicit, validated plugin-to-adapter ownership
+mapping. Do not assume `Plugin.extensions()` contains inference providers or
+that ServiceLoader providers are owned by a particular plugin without a tested
+discovery contract.
