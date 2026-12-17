@@ -141,3 +141,27 @@ Add contract tests for:
 - **Production readiness:** not claimed.
 
 Update this register with commit references, exact consumers, tests and migration status as work progresses. Do not mark a candidate consolidated until the code, compatibility path and conformance tests prove it.
+
+
+### G. Wayang agent-core and Gamelan integration — newly identified overlap
+
+The Wayang default branch currently describes itself as a backend-agnostic agentic core. The inspected `README.md` lists agent contracts/orchestration, skills, tools, memory, RAG, MCP bridges, guardrails and runtime adapters. Its `core/agent/agent-core` source tree contains (among others) `MultiAgentCoordinator`, `BackendBackedAgentOrchestrator`, `AgentBuilder`, `AgentClient`, `AgentMemoryService`, `DefaultAgentMemoryManager`, `AgentProviderRegistry`, `AgentPromptService`, `AgentSecurityEnforcer`, `AgentHitlService`, `AgentCheckpointManager` and `AgentResilience`.
+
+These are potential overlaps with Andalus's stated role as the canonical agentic framework/runtime. They are not all proven duplicates: some may be Wayang-specific application services, adapters or legacy compatibility APIs. They must be mapped before any migration.
+
+| Wayang location | Current observed role | Initial classification | Target disposition |
+|---|---|---|---|
+| `core/agent/agent-spi` | Agent request/result/plan and workflow backend contracts | Legacy/unclear boundary | Retain only platform-facing contracts that Wayang genuinely needs. Prefer Andalus contracts for generic agent semantics; use explicit compatibility/adaptation where Wayang consumers require its SPI. |
+| `core/agent/agent-core` | Agent orchestration, provider/agent registry, memory, prompt, security, HITL, resilience and skills | Broad overlap candidate with Andalus | Narrow to Wayang application composition, product policies and adapters. Migrate generic agent lifecycle/reasoning/memory/tool/provider capabilities to Andalus where equivalent contracts are verified. Do not delete before mapping Wayang consumers and persisted formats. |
+| `core/agent/agent-backend-gollek` | Wayang inference SPI adapter to Gollek | Potential duplicate integration | Compare with Andalus's provider/inference SPI and Gollek integration. Prefer one canonical Gollek-to-Andalus provider adapter; Wayang should consume it unless it has a distinct product-specific contract. |
+| `core/agent/agent-backend-gamelan` | Pure-Java `WorkflowBackend` adapter using Gamelan SDK | Legitimate adapter candidate | Keep a single supported Gamelan client adapter path. Decide whether the backend-neutral SPI has multiple real workflow backends; otherwise avoid an unnecessary second abstraction layer. |
+| `core/agent/agent-integration-gamelan/AgentGamelanService` | Direct GamelanClient calls plus agent-memory enrichment and workflow audit | Duplicate integration path candidate | Refactor higher-level agent service to depend on the canonical `WorkflowBackend`/adapter facade rather than independently duplicating Gamelan SDK lifecycle calls. Move agent context through trusted execution metadata, not user-controlled workflow input. |
+| `core/agent/agent-integration-gamelan/graph/WorkflowGraphService` | Projects workflow/run information into Wayang `GraphStore` for analysis | Legitimate projection candidate | Keep as a read-model/analytics/provenance projection; it must not validate, schedule or execute Gamelan workflows. Prefer consuming canonical workflow events/history. |
+| `core/agent/agent-integration-gamelan/graph/WorkflowStepDefinition` | DTO for graph storage of workflow steps | Naming ambiguity | Consider a projection-specific name (e.g. `WorkflowStepGraphProjection`) after consumer mapping; it is not a canonical workflow definition. |
+
+**Important architecture consequence:** if Andalus is the canonical agent framework/runtime, Wayang should not continue growing a second general-purpose agent runtime. Wayang should focus on platform/application composition, business-specific agent definitions and policies, authoring, integration, user experience and domain services, while consuming Andalus for generic agent capabilities.
+
+The Gamelan integration should also have one authoritative route. The current Wayang tree contains both a backend adapter that implements `WorkflowBackend` using `GamelanClient` and a separate `AgentGamelanService` that calls `GamelanClient` directly. These may serve different use cases, but their lifecycle operations and error/identity mapping must not drift.
+
+Write access to the Wayang repository was not available during this documentation batch; these findings are recorded here for the subsequent Wayang-owned migration plan.
+
