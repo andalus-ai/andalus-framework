@@ -240,3 +240,19 @@ Before changing agent pause, resume, retry, checkpoint, or recovery behavior, re
 - `AgentDefinition` is a definition value, not a revision repository. Its metadata version and identity must not be mistaken for a durable immutable content revision unless the host's persistence contract proves that guarantee.
 - Resume revalidates current caller authorization and tenant ownership. Checkpoint data is never an authorization grant; secrets are re-resolved from the host.
 - Keep pause cooperative and fail closed when a complete continuation cursor or side-effect reconciliation is unavailable.
+
+
+## Cross-project ownership: Andalus and Gamelan
+
+See [ADR-0004 — Agent and workflow ownership](docs/architecture/ADR-0004-agent-workflow-ownership.md).
+
+- Andalus owns agent semantics and agent execution: agent definitions/lifecycle, reasoning, planning, delegation, model/provider routing, tools, MCP/A2A, memory, conversation context, agent budgets and agent-specific observability.
+- Gamelan owns general workflow semantics and durable orchestration: workflow definitions/compilation, typed graph ports, run lifecycle, scheduling/dispatch, worker coordination, durable history/checkpoints, recovery, generic retry/deadline/cancellation/suspension, joins and dynamic child executions.
+- Andalus MUST remain usable without Gamelan. Gamelan MUST remain usable without Andalus.
+- Integrate through explicit, versioned adapter contracts. Do not add Gamelan dependencies to portable Andalus framework contracts or Andalus agent domain types to Gamelan framework contracts.
+- Before adding an execution, graph, lifecycle, checkpoint, scheduler, retry, cancellation, memory or observability abstraction, inspect both repositories and existing adapters. Extend the authoritative owner's contract instead of creating a parallel implementation.
+- Keep agent invocation lifecycle distinct from workflow run lifecycle; agent memory distinct from workflow state; agent reasoning/provenance graphs distinct from durable executable workflow graphs.
+- Wayang owns business-facing authoring and composition; it must not reimplement either runtime's authoritative execution lifecycle.
+
+
+The cross-project overlap register is [CROSS_PROJECT_CAPABILITY_CONSOLIDATION.md](docs/architecture/CROSS_PROJECT_CAPABILITY_CONSOLIDATION.md). It identifies the existing `andalus-engine` and `andalus-workflow` graph/scheduler/workflow APIs as consolidation candidates. Do not add or remove workflow APIs until their consumers and migration paths are mapped.
