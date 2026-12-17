@@ -68,6 +68,16 @@ The `ExecutionEngine` interface itself exposes agent, workflow and skill executi
 - Decide whether the legacy graph is retained as a distinct lower-level execution API, adapted to the declarative graph, or deprecated with a compatibility bridge.
 - If deprecating, add a documented migration adapter and compile-time compatibility tests before setting `forRemoval` or deleting anything.
 
-## 5. Current compatibility decision
+## 5. Downstream runtime evidence
 
-This change is documentation-only. No graph interface, node/edge contract, scheduler, workflow engine, serialized type or runtime behavior is modified. No API is marked deprecated. The ownership clarification is intentionally conservative until downstream evidence is available.
+A focused inspection of the `andalus-ai/andalus` runtime repository found:
+
+- `runtime/andalus-runtime-core/.../execution/SimpleGraphExecutionContext.java` implements the Framework `GraphExecutionContext` contract and imports/returns the legacy `ExecutionGraph` and `ExecutionNode` types. The class is used by the runtime's top-level agent request path; its documentation says graph/node accessors are currently unused on that linear path, but the type dependency remains real.
+- `runtime/andalus-workflow-runtime/.../agent/integration/gamelan/graph/WorkflowGraphService.java` records Gamelan workflow definitions, runs, step executions, outputs and failures into `tech.kayys.andalus.graph.GraphStore`. This is a knowledge/property-graph projection and analytics service. It is not an implementation of either execution graph API and must not be conflated with workflow dependency scheduling.
+- Focused runtime tree inspection did not find a runtime-owned `ExecutionGraph`, `GraphScheduler` or `ExecutionScheduler` source file. This does not establish that no external modules, generated code, service registrations or downstream applications consume them.
+
+This confirms the legacy executable-node graph family is a live compile-time integration surface in the Runtime, even though the inspected context adapter does not currently populate a graph. A migration must therefore include a paired Framework/Runtime change or a compatibility adapter. Do not remove its types or change the context method signatures in a Framework-only change.
+
+## 6. Current compatibility decision
+
+This change is documentation-only. No graph interface, node/edge contract, scheduler, workflow engine, serialized type or runtime behavior is modified. No API is marked deprecated. The ownership clarification is intentionally conservative; the Runtime compile-time dependency is now confirmed, while full call-path, artifact and external-consumer evidence remains outstanding.
