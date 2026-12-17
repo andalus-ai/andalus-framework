@@ -252,3 +252,6 @@ See [ADR-0004 — Agent and workflow ownership](docs/architecture/ADR-0004-agent
 - Before adding an execution, graph, lifecycle, checkpoint, scheduler, retry, cancellation, memory or observability abstraction, inspect both repositories and existing adapters. Extend the authoritative owner's contract instead of creating a parallel implementation.
 - Keep agent invocation lifecycle distinct from workflow run lifecycle; agent memory distinct from workflow state; agent reasoning/provenance graphs distinct from durable executable workflow graphs.
 - Wayang owns business-facing authoring and composition; it must not reimplement either runtime's authoritative execution lifecycle.
+
+
+The cross-project overlap register is [CROSS_PROJECT_CAPABILITY_CONSOLIDATION.md](docs/architecture/CROSS_PROJECT_CAPABILITY_CONSOLIDATION.md). It identifies the existing `andalus-engine` and `andalus-workflow` graph/scheduler/workflow APIs as consolidation candidates. Do not add or remove workflow APIs until their consumers and migration paths are mapped.
