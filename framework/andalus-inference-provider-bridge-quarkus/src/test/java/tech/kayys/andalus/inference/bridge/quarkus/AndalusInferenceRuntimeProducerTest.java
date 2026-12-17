@@ -27,7 +27,7 @@ class AndalusInferenceRuntimeProducerTest {
         InferenceProvider provider = provider("openai", "gpt-test");
         when(provider.generateAsync(any())).thenReturn(CompletableFuture.completedFuture(
                 new CompletionResult("id", "gpt-test",
-                        List.of(Choice.of(Message.assistant("{\\"ok\\":true}"))),
+                        List.of(Choice.of(Message.assistant("{\"ok\":true}"))),
                         null, Map.of(), 1)));
 
         var runtime = AndalusInferenceRuntimeProducer.createRuntime(List.of(provider));
@@ -60,7 +60,7 @@ class AndalusInferenceRuntimeProducerTest {
         InferenceProvider available = provider("openai", "gpt-test");
         when(available.generateAsync(any())).thenReturn(CompletableFuture.completedFuture(
                 new CompletionResult("id", "gpt-test",
-                        List.of(Choice.of(Message.assistant("{\\"ok\\":true}"))),
+                        List.of(Choice.of(Message.assistant("{\"ok\":true}"))),
                         null, Map.of(), 1)));
 
         var runtime = AndalusInferenceRuntimeProducer.createRuntime(List.of(unavailable, available));
