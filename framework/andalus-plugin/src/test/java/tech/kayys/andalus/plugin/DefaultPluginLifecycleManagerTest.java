@@ -59,7 +59,7 @@ final class DefaultPluginLifecycleManagerTest {
     }
 
     @Test
-    void initializeFailureMovesPluginToError() {
+    void initializeFailureMovesPluginToError() throws Exception {
         DefaultPluginRegistry registry = new DefaultPluginRegistry();
         TestPlugin plugin = new TestPlugin("test-plugin");
         plugin.failInitialize = true;
