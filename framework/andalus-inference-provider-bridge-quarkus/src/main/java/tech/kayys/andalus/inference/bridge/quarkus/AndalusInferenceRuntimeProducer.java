@@ -11,13 +11,22 @@ import tech.kayys.andalus.inference.ModelInfo;
 import tech.kayys.andalus.inference.bridge.AndalusInferenceProviderAdapter;
 
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 /**
- * Quarkus composition root that exposes one inference runtime backed by all
+ * Quarkus composition root that exposes one inference runtime backed by
  * CDI-discovered legacy Andalus inference providers.
+ *
+ * <p>Provider discovery is deterministic and optional: a provider whose local
+ * model inventory cannot be read is isolated, while conflicting logical
+ * provider identities or invalid model identity declarations fail startup.
+ * This producer does not own plugin lifecycle or in-flight request draining.</p>
  *
  * <p>The provider identifier is resolved from each advertised model's
  * {@link ModelInfo#provider()} field. Missing or inconsistent identity is a
@@ -26,6 +35,9 @@ import java.util.Set;
 @ApplicationScoped
 public class AndalusInferenceRuntimeProducer {
 
+    private static final Logger LOG =
+            Logger.getLogger(AndalusInferenceRuntimeProducer.class.getName());
+
     @Produces
     @ApplicationScoped
     public InferenceRuntime inferenceRuntime(Instance<InferenceProvider> providers) {
@@ -33,35 +45,56 @@ public class AndalusInferenceRuntimeProducer {
     }
 
     static InferenceRuntime createRuntime(Iterable<InferenceProvider> providers) {
+        List<InferenceProvider> discovered = new ArrayList<>();
+        if (providers != null) {
+            providers.forEach(provider -> {
+                if (provider != null) {
+                    discovered.add(provider);
+                }
+            });
+        }
+        discovered.sort(Comparator.comparing(provider -> provider.getClass().getName()));
+
         List<InferenceProviderAdapter> adapters = new ArrayList<>();
-        Set<String> providerIds = new HashSet<>();
+        Map<String, String> providerOwners = new LinkedHashMap<>();
 
-        for (InferenceProvider provider : providers) {
-            if (provider == null) {
+        for (InferenceProvider provider : discovered) {
+            Set<String> advertisedModels;
+            try {
+                advertisedModels = provider.listModels();
+            } catch (RuntimeException unavailable) {
+                // Provider discovery is optional. Avoid leaking endpoint or credential
+                // details from provider exceptions into startup logs.
+                LOG.log(Level.WARNING, "Skipping inference provider {0}: model inventory unavailable ({1})",
+                        new Object[] { provider.getClass().getName(), unavailable.getClass().getSimpleName() });
                 continue;
             }
-            Set<String> models = provider.listModels();
-            if (models == null || models.isEmpty()) {
+            if (advertisedModels == null || advertisedModels.isEmpty()) {
                 continue;
             }
 
-            String providerId = resolveProviderId(provider, models);
-            if (!providerIds.add(providerId)) {
+            String providerId = resolveProviderId(provider, advertisedModels);
+            String existingOwner = providerOwners.putIfAbsent(providerId, provider.getClass().getName());
+            if (existingOwner != null) {
+                List<String> owners = new ArrayList<>(List.of(existingOwner, provider.getClass().getName()));
+                owners.sort(String::compareTo);
                 throw new IllegalStateException(
-                        "Multiple CDI inference providers advertise provider ID '" + providerId + "'");
+                        "Multiple CDI inference providers advertise provider ID '" + providerId
+                                + "': " + String.join(", ", owners));
             }
             adapters.add(new AndalusInferenceProviderAdapter(providerId, provider));
         }
 
-        return new DefaultInferenceRuntime(adapters);
+        // An empty adapter list is a supported minimal deployment.
+        return new DefaultInferenceRuntime(List.copyOf(adapters));
     }
 
     private static String resolveProviderId(InferenceProvider provider, Set<String> models) {
         String resolved = null;
-        for (String model : models) {
-            if (model == null || model.isBlank()) {
-                continue;
-            }
+        for (String model : models.stream()
+                .filter(candidate -> candidate != null && !candidate.isBlank())
+                .sorted()
+                .toList()) {
             ModelInfo info = provider.getModelInfo(model);
             String candidate = info == null ? null : info.provider();
             if (candidate == null || candidate.isBlank()) {
