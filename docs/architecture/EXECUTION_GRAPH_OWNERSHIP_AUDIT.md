@@ -78,6 +78,33 @@ A focused inspection of the `andalus-ai/andalus` runtime repository found:
 
 This confirms the legacy executable-node graph family is a live compile-time integration surface in the Runtime, even though the inspected context adapter does not currently populate a graph. A migration must therefore include a paired Framework/Runtime change or a compatibility adapter. Do not remove its types or change the context method signatures in a Framework-only change.
 
-## 6. Current compatibility decision
+## 6. Workflow execution boundary evidence
+
+The audit also identified two Framework workflow contracts with different levels of responsibility:
+
+- `tech.kayys.andalus.workflow.WorkflowEngine` is a synchronous, in-process definition executor: `execute(WorkflowDefinition, Map<String,Object>)` returns a `WorkflowResult`, with optional pause/resume/cancel methods.
+- `tech.kayys.andalus.agent.spi.WorkflowBackend` is a backend-neutral durable run-control SPI: create/start/suspend/resume/cancel/signal, history/status/list, health and capabilities. The Gamelan adapter implements this contract.
+
+They should not be merged into one interface merely because both represent workflow execution. The second contract models durable run lifecycle and remote backend capabilities; the first models direct execution of the Framework's legacy `WorkflowDefinition` object.
+
+Runtime call-path findings:
+
+1. `DefaultExecutionEngine.executeWorkflow` resolves `WorkflowEngine` through CDI and invokes it directly. If no provider exists, it returns a failure. This path does not route through `WorkflowBackend`.
+2. `GamelanBackendAdapter` implements `WorkflowBackend` using the Gamelan SDK's run operations. It is the correct adapter boundary for durable workflow lifecycle.
+3. `AgentGamelanService` talks directly to `GamelanClient` for create/start/suspend/resume/cancel/signal/history/status and separately enriches inputs with agent memory. This bypasses the backend-neutral SPI.
+4. `GamelanCoordinationExecutionEngine` and `GamelanCoordinationWorkflowRegistry` also use `GamelanClient` directly. They compile coordination plans into Gamelan definitions, fingerprint and register them, then create/start runs. Their definition compilation/registration concerns are not provided by `WorkflowBackend`, but their run lifecycle operations overlap it.
+5. `WorkflowGraphService` is a graph projection/analytics service over `GraphStore`; it should consume lifecycle events/results and must not become a second workflow scheduler.
+
+### Consolidation direction
+
+- Keep `WorkflowBackend` as the canonical boundary for durable workflow run lifecycle and remote backend operations.
+- Keep workflow-definition compilation/registration as a separate capability (for example a definition registry/translator), rather than expanding `WorkflowBackend` into a graph compiler.
+- Migrate direct Gamelan run-control calls in `AgentGamelanService` and `GamelanCoordinationExecutionEngine` to the backend SPI where its semantics match. Preserve Gamelan-specific definition fingerprinting/registration behind its dedicated registry.
+- Decide separately whether the old synchronous `WorkflowEngine` remains a lightweight local executor or is deprecated after all local consumers and definitions are mapped. Do not silently map its legacy `WorkflowDefinition` to Gamelan's native definition: their schemas and execution semantics differ.
+- Add contract tests for run lifecycle parity (create/start/suspend/resume/cancel/signal/history/status) before replacing direct SDK usage. Preserve tenant labels, correlation IDs, error behavior and current memory enrichment.
+
+This identifies a stronger duplication-reduction opportunity than merging the two graph classes: multiple runtime services own separate Gamelan run-control paths despite an existing backend SPI.
+
+## 7. Current compatibility decision
 
 This change is documentation-only. No graph interface, node/edge contract, scheduler, workflow engine, serialized type or runtime behavior is modified. No API is marked deprecated. The ownership clarification is intentionally conservative; the Runtime compile-time dependency is now confirmed, while full call-path, artifact and external-consumer evidence remains outstanding.
