@@ -152,6 +152,60 @@ class PluginLifecycleCoordinatorTest {
         assertEquals(PluginState.STOPPED, coordinator.getPluginState(dependent.id()));
     }
 
+
+    @Test
+    void invokesHostObserverAfterActivationAndBeforeShutdown() throws Exception {
+        DefaultPluginRegistry plugins = new DefaultPluginRegistry();
+        Plugin plugin = pluginWithId("plugin.observed");
+        plugins.register(plugin);
+        List<String> events = new java.util.ArrayList<>();
+        RecordingLifecycle lifecycle = new RecordingLifecycle() {
+            @Override public void disablePlugin(String id) {
+                events.add("delegate-stop");
+                super.disablePlugin(id);
+            }
+        };
+        PluginLifecycleObserver observer = new PluginLifecycleObserver() {
+            @Override public void afterStarted(Plugin started) {
+                events.add("after-start:" + started.id());
+            }
+            @Override public void beforeStopping(List<Plugin> stopping) {
+                events.add("before-stop:" + stopping.getFirst().id());
+            }
+        };
+        PluginLifecycleCoordinator coordinator = new PluginLifecycleCoordinator(
+                lifecycle, plugins, new PluginCapabilityRegistrar(new DefaultCapabilityRegistry()), observer);
+
+        coordinator.enablePlugin(plugin.id());
+        coordinator.disablePlugin(plugin.id());
+
+        assertEquals(List.of("after-start:" + plugin.id(),
+                "before-stop:" + plugin.id(), "delegate-stop"), events);
+    }
+
+    @Test
+    void observerFailurePreventsPluginShutdown() throws Exception {
+        DefaultPluginRegistry plugins = new DefaultPluginRegistry();
+        Plugin plugin = pluginWithId("plugin.drain-timeout");
+        plugins.register(plugin);
+        RecordingLifecycle lifecycle = new RecordingLifecycle();
+        PluginLifecycleCoordinator coordinator = new PluginLifecycleCoordinator(
+                lifecycle,
+                plugins,
+                new PluginCapabilityRegistrar(new DefaultCapabilityRegistry()),
+                new PluginLifecycleObserver() {
+                    @Override public void beforeStopping(List<Plugin> stopping) {
+                        throw new IllegalStateException("drain timed out");
+                    }
+                });
+
+        coordinator.enablePlugin(plugin.id());
+
+        assertThrows(IllegalStateException.class, () -> coordinator.disablePlugin(plugin.id()));
+        assertEquals(0, lifecycle.disableCalls);
+        assertEquals(PluginState.ACTIVE, coordinator.getPluginState(plugin.id()));
+    }
+
     private static Plugin pluginWithId(String id) {
         SentimentAnalysisPluginDelegate delegate = new SentimentAnalysisPluginDelegate();
         return (Plugin) Proxy.newProxyInstance(
