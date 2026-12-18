@@ -14,6 +14,28 @@ public interface WorkflowBackend {
     Uni<WorkflowTypes.WorkflowRun> createRun(WorkflowTypes.CreateRunRequest request);
     Uni<WorkflowTypes.RunResponse> startRun(WorkflowTypes.WorkflowRunId runId, Map<String, Object> inputs);
     Uni<WorkflowTypes.RunResponse> suspendRun(WorkflowTypes.WorkflowRunId runId);
+
+    /**
+     * Suspends a run with an optional audit reason.
+     *
+     * <p>The original overload remains the compatibility entry point. Backends
+     * that can persist a caller-provided reason should override this method.
+     * The default fails explicitly rather than silently discarding the reason.</p>
+     *
+     * @param runId run to suspend
+     * @param reason non-blank reason recorded for the suspension
+     * @return authoritative run response after suspension
+     */
+    default Uni<WorkflowTypes.RunResponse> suspendRun(
+            WorkflowTypes.WorkflowRunId runId,
+            String reason) {
+        if (reason == null || reason.isBlank()) {
+            return Uni.createFrom().failure(
+                    new IllegalArgumentException("reason must not be blank"));
+        }
+        return Uni.createFrom().failure(new UnsupportedOperationException(
+                "This workflow backend does not support suspension reasons"));
+    }
     Uni<WorkflowTypes.RunResponse> resumeRun(WorkflowTypes.WorkflowRunId runId, Map<String, Object> inputs);
     Uni<WorkflowTypes.RunResponse> cancelRun(WorkflowTypes.WorkflowRunId runId, String reason);
     Uni<WorkflowTypes.RunResponse> signalRun(WorkflowTypes.WorkflowRunId runId, WorkflowTypes.Signal signal);
