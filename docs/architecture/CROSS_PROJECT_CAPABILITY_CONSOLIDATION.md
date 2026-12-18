@@ -165,3 +165,96 @@ The Gamelan integration should also have one authoritative route. The current Wa
 
 Write access to the Wayang repository was not available during this documentation batch; these findings are recorded here for the subsequent Wayang-owned migration plan.
 
+
+
+## 2026-12-18 implementation audit update — evidence-based corrections
+
+This section supersedes any earlier broad classification above where the source evidence below is more precise. The initial register was intentionally provisional; do not use its earlier shorthand as a deletion instruction.
+
+### A.1 Andalus graph concepts are three distinct contracts, not two interchangeable graphs
+
+The existing [Execution Graph Ownership Audit](EXECUTION_GRAPH_OWNERSHIP_AUDIT.md) is the detailed source of truth for the Framework graph APIs. This cross-project register should link to it rather than duplicate its full analysis.
+
+| Contract | Actual semantics | Disposition |
+|---|---|---|
+| `tech.kayys.andalus.workflow.graph.ExecutionGraph` | Declarative operation/dependency/data-flow graph; typed IDs, graph version, constraints and edges | Keep as Andalus's declarative agent-plan/workflow-composition graph where needed. Map its compiler/execution consumers before deciding the long-term adapter to Gamelan. |
+| `tech.kayys.andalus.execution.ExecutionGraph` | Legacy executable-node graph; nodes own asynchronous execution behavior and mutable status | Keep compatibility for now. It is a live compile-time Runtime integration through `SimpleGraphExecutionContext`, even though graph accessors are reportedly unused on the inspected linear request path. Do not remove in a Framework-only change. |
+| `tech.kayys.andalus.execution.provenance.ExecutionGraph` | Temporal execution provenance and causality graph | Keep as observability/provenance, not executable topology and not a workflow scheduler. |
+
+There are also three distinct scheduler contracts:
+
+1. `workflow.graph.GraphScheduler`: computes graph-node readiness and derives graph state.
+2. `execution.control.ExecutionScheduler`: admits/prioritizes whole executions against runtime capacity.
+3. `execution.ExecutionScheduler`: schedules executable nodes against the legacy executable-node graph.
+
+Do not consolidate these by simple-name matching. The third API remains an audit candidate; the first two have distinct and legitimate responsibilities.
+
+### A.2 Workflow engine and durable workflow backend are also different contracts
+
+The existing audit establishes two Framework contracts:
+
+- `tech.kayys.andalus.workflow.WorkflowEngine`: synchronous in-process execution of the Framework's legacy `WorkflowDefinition` and context map, returning `WorkflowResult`, with optional lifecycle methods.
+- `tech.kayys.andalus.agent.spi.WorkflowBackend`: backend-neutral durable run-control contract (create/start/suspend/resume/cancel/signal/history/status/list/health/capabilities), implemented by the Gamelan adapter.
+
+They are not interchangeable. Preserve the distinction until all local workflow definition consumers and semantics are mapped. Durable workflow lifecycle belongs behind `WorkflowBackend`; local legacy execution may remain as a lightweight compatibility/local facility or be migrated later.
+
+### A.3 Runtime integration reveals the highest-value immediate consolidation
+
+The 2026-12-18 source audit found:
+
+- `GamelanBackendAdapter` is the existing canonical `WorkflowBackend` implementation for Gamelan SDK run operations.
+- `AgentGamelanService` separately invokes Gamelan run lifecycle operations directly while adding agent-memory input enrichment.
+- `GamelanCoordinationExecutionEngine` and `GamelanCoordinationWorkflowRegistry` also call the Gamelan client directly. Their definition compilation/fingerprinting/registration responsibilities are separate and should remain separate, but their run-control calls overlap the backend SPI.
+- `WorkflowGraphService` writes Gamelan workflow/run/step information into Wayang's graph store as a read-model/provenance projection. It is not a workflow scheduler or execution graph implementation.
+
+**Implementation decision:** keep `WorkflowBackend` as the canonical durable run-control boundary. Migrate direct Gamelan run-control calls in the above services to that SPI where the existing contract fully covers the operation. Keep Gamelan-specific workflow definition compilation, fingerprinting and registration behind a distinct registry/translator capability; do not inflate `WorkflowBackend` into a compiler. Preserve memory enrichment, tenant/correlation metadata and error semantics. Add parity tests before switching callers.
+
+This direct-client consolidation is a higher-confidence and lower-risk first runtime change than deleting or merging graph contracts.
+
+### B.1 Gamelan validation and topology pipeline — current evidence
+
+The inspected Gamelan source shows:
+
+- `WorkflowDefinition.validate()` performs mandatory structural checks, including nodes, IDs, executor selection, dependencies, transitions, IO and DAG cycle detection.
+- Runtime `WorkflowValidator` invokes `WorkflowDefinition.validate()`, then runs optional `WorkflowValidatorPlugin` implementations for DAG workflows when enabled.
+- `DagValidatorPlugin` repeats cycle detection but also adds configurable DAG-specific policies: root count, orphan/connectivity, depth and width. Those extra policies are not automatically duplicates of structural validation.
+- `CompiledWorkflowDefinition.compile()` builds immutable node/dependency/dependent indexes and computes DAG topological order for runtime planning.
+- `DefaultDagSchedulerService` is already marked deprecated as a legacy compatibility implementation; its class documentation says the runtime uses compiled topology directly and does not invoke this service.
+
+**Correction to the initial register:** the scheduler consolidation is partly implemented already. Do not remove `DefaultDagSchedulerService` or its SPI merely because it is deprecated; first inspect external plugin consumers and compatibility requirements. Likewise, do not remove the DAG validator plugin wholesale: isolate the duplicate cycle check from its additional configurable graph policies.
+
+### B.2 Gamelan C1 implementation plan
+
+1. Preserve `WorkflowDefinition.validate()` as the portable mandatory structural validation entry point unless a dedicated portable validator is introduced with a clear benefit.
+2. Ensure the canonical compiler consumes only a validated definition or returns explicit compile diagnostics; do not silently compile invalid topology.
+3. Keep optional plugin validators for extension-specific policy checks (root count, connectivity, max depth/width, domain constraints).
+4. Remove duplicate cycle detection from `DagValidatorPlugin` only after tests prove the structural validator always runs in every supported entry path and plugin consumers do not rely on its standalone cycle rule.
+5. Keep `CompiledWorkflowDefinition` as the canonical immutable topology representation used by runtime planning.
+6. Keep `DefaultDagSchedulerService` deprecated and out of the runtime hot path; remove it only in a separately reviewed compatibility release after plugin API consumers are mapped.
+7. Add tests for validation parity across direct `WorkflowDefinition.validate()`, runtime `WorkflowValidator`, plugin-enabled and plugin-disabled modes, and compile entry points.
+
+### C.1 Phase 1 consumer-map status
+
+| Surface | Evidence found | Remaining evidence required |
+|---|---|---|
+| Andalus declarative graph | Default graph and scheduler implementations and tests exist | All production consumers, runtime adapters, persistence/serialization and external JAR consumers |
+| Andalus legacy executable graph | Framework API exists; Runtime `SimpleGraphExecutionContext` has compile-time dependency | Full Framework/Runtime/Wayang imports, service loading, generated/reflection consumers and published artifact compatibility |
+| Andalus provenance graph | Separate execution-api contract and default implementation/test exist | Trace/export consumers and persistence format compatibility |
+| Andalus durable workflow SPI | Gamelan backend adapter exists | Full caller map and lifecycle parity tests for every direct SDK path |
+| Gamelan validator/compiler | Structural validation, plugin validation and canonical compiled topology identified | All validator plugin registrations, direct compile call sites, plugin consumers and failure behavior |
+| Gamelan DAG compatibility scheduler | Explicitly deprecated; runtime hot path says it is unused | External SPI/plugin consumers and release/deprecation policy |
+
+### C.2 Immediate implementation order
+
+1. **First:** consolidate Wayang/Andalus runtime direct Gamelan run-control calls behind existing `WorkflowBackend` where contract parity is demonstrated. This removes real duplicate client paths without changing graph semantics.
+2. **Second:** complete Gamelan validation conformance tests and remove only the proven duplicate cycle validation while preserving plugin-specific policies.
+3. **Third:** complete the Framework/Runtime legacy graph compatibility map; only then propose an adapter or deprecation.
+4. **Fourth:** decide the long-term mapping from Andalus declarative agent-plan graphs to Gamelan workflow definitions. Keep schema translation explicit and versioned; never assume the models are isomorphic.
+
+### Verification record
+
+- **Date:** 2026-12-18.
+- **Method:** targeted GitHub source inspection and repository code search across current default branches.
+- **Build/tests:** not run; source inspection only.
+- **Runtime behavior changes:** none in this audit update.
+- **Confidence:** high for the cited source-level contract distinctions; incomplete for external consumers, full dependency graph and persisted production data.
