@@ -59,6 +59,19 @@ public interface WorkflowBackend {
                 "Tenant-scoped active run counting is not supported by this workflow backend"));
     }
 
+    /**
+     * Reports whether this backend adapter is locally initialized and ready to
+     * accept operations.
+     *
+     * <p>This is a lifecycle/readiness signal, not a remote liveness probe.
+     * A {@code true} result does not guarantee that the backing workflow service
+     * is reachable or operational. A backend that can perform a remote health
+     * check should expose that through a separate asynchronous health contract;
+     * implementations must not perform blocking network I/O in this method.</p>
+     *
+     * @return {@code true} when the adapter is initialized and ready to accept
+     *         operations; {@code false} otherwise
+     */
     boolean isHealthy();
     WorkflowTypes.WorkflowCapabilities capabilities();
 
