@@ -41,7 +41,49 @@ public interface WorkflowBackend {
     Uni<WorkflowTypes.RunResponse> signalRun(WorkflowTypes.WorkflowRunId runId, WorkflowTypes.Signal signal);
     Uni<WorkflowTypes.RunHistory> getRunHistory(WorkflowTypes.WorkflowRunId runId);
     Uni<WorkflowTypes.RunStatus> getRunStatus(WorkflowTypes.WorkflowRunId runId);
+    /**
+     * Lists the first page of workflow runs for a tenant.
+     *
+     * @param tenantId tenant whose runs are queried
+     * @param limit maximum number of runs in the page
+     * @return the first page of matching runs
+     */
     Uni<java.util.List<WorkflowTypes.WorkflowRun>> listRuns(String tenantId, int limit);
+
+    /**
+     * Lists a page of workflow runs for a tenant using zero-based page numbering.
+     *
+     * <p>The page size is a maximum, not a promise that a full page exists.
+     * This method returns only the requested page; it does not imply a total
+     * count or a stable ordering unless the backend documents one.</p>
+     *
+     * <p>The default preserves compatibility for existing backend implementations
+     * that only support first-page queries. Such implementations fail explicitly
+     * for later pages instead of silently returning page zero.</p>
+     *
+     * @param tenantId tenant whose runs are queried
+     * @param page zero-based page index
+     * @param size maximum number of runs in the page
+     * @return the requested page of matching runs
+     */
+    default Uni<java.util.List<WorkflowTypes.WorkflowRun>> listRuns(
+            String tenantId,
+            int page,
+            int size) {
+        if (page < 0) {
+            return Uni.createFrom().failure(
+                    new IllegalArgumentException("page must not be negative"));
+        }
+        if (size <= 0) {
+            return Uni.createFrom().failure(
+                    new IllegalArgumentException("size must be greater than zero"));
+        }
+        if (page != 0) {
+            return Uni.createFrom().failure(new UnsupportedOperationException(
+                    "This workflow backend supports only the first page"));
+        }
+        return listRuns(tenantId, size);
+    }
 
     /**
      * Counts active workflow runs within the supplied tenant.
