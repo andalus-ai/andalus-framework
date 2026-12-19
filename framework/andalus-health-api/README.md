@@ -21,7 +21,7 @@ The production API uses JDK types only. Host runtimes own probe lifecycle, timeo
 
 - Only enabled `REQUIRED` components gate readiness.
 - A required component is satisfied only by a fresh `UP` observation.
-- Missing, stale, future-dated, `DOWN`, `UNKNOWN`, `UNAVAILABLE` and `NOT_APPLICABLE` required observations fail closed.
+- Missing, stale, future-dated, `DEGRADED`, `DOWN`, `UNKNOWN`, `UNAVAILABLE` and `NOT_APPLICABLE` required observations fail closed.
 - Unknown activation blocks a required component.
 - `OPTIONAL` and `DIAGNOSTIC_ONLY` components remain visible but never block.
 - `DISABLED` activation or policy is excluded.
@@ -44,6 +44,10 @@ if (!report.isReady()) {
     // Project the report into the host's readiness endpoint.
 }
 ```
+
+## Legacy status compatibility
+
+The legacy `HEALTHY`, `DEGRADED`, `UNHEALTHY` and `UNKNOWN` values map respectively to `UP`, `DEGRADED`, `DOWN` and `UNKNOWN` through the explicit `LegacyHealthObservationAdapter` in `andalus-observability`. `DEGRADED` is preserved and remains non-ready for a required component.
 
 ## Compatibility boundary
 
