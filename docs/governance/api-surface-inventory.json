@@ -5,6 +5,12 @@
   "description": "Provisional candidate inventory of Framework API/SPI modules and adapter-owned extension points. Inclusion does not by itself declare every type in a module stable; package-level API classification remains a follow-up.",
   "modules": [
     {
+      "path": "andalus-health-api",
+      "artifact_id": "andalus-health-api",
+      "kind": "api",
+      "status": "candidate"
+    },
+    {
       "path": "andalus-communication-api",
       "artifact_id": "andalus-communication-api",
       "kind": "api",
