@@ -44,7 +44,7 @@ The health interfaces and value types themselves do not expose Quarkus or MicroP
 - No immediate Quarkus dependency removal or broad observability module refactor.
 - No assertion that external consumers do not exist.
 
-## Additional API inventory and destination recommendation (2026-12-19)
+## Additional API inventory and destination decision (2026-12-19)
 
 The source-level public surface has now been enumerated:
 
@@ -59,7 +59,7 @@ A repository-scoped source search found no uses of the health package outside it
 
 The candidate review rules out the obvious existing modules on semantic or dependency grounds: `andalus-extension` owns extension/resource descriptors; `andalus-common` depends on `andalus-core`; `andalus-core` pulls `andalus-spi` with Mutiny in public signatures; and `andalus-util` is not a suitable owner for a durable service-health API. `andalus-observability` has the right broad domain but an unsuitable dependency surface for a minimal contract.
 
-**Provisional destination recommendation:** create a dedicated dependency-minimal health API artifact (working name `andalus-health-api`) only after confirming reactor/publication wiring and resolved dependency constraints. This avoids overloading unrelated modules. It is not yet an implementation decision: preserve the existing package and signatures as compatibility facades/adapters until downstream compatibility and migration tests are in place.
+**Destination decision:** the dedicated dependency-minimal `andalus-health-api` artifact has been added to the nested Framework reactor after the candidate-module review. It avoids overloading unrelated modules and preserves the existing package and signatures as compatibility surfaces. Reactor inclusion and publication workflow wiring were inspected; the effective POM and resolved dependency graph still require a successful full build before release.
 
 The compatibility inventory also identifies behavior to address in a later implementation review: URL-derived connection names are not stable component IDs; `HealthResult.details` accepts arbitrary object graphs; marker readiness/liveness interfaces have no enforceable aggregation semantics; and the current enum cannot express unavailable or not-applicable observations. These are additive design concerns, not grounds to change existing semantics silently.
 
@@ -67,7 +67,7 @@ The compatibility inventory also identifies behavior to address in a later imple
 
 The Maven structure has a root aggregator for the nested `framework` reactor; individual artifacts are children of `framework/andalus-framework-parent`. A dedicated health API belongs in the nested reactor and would inherit the root group/version and GitHub Packages distribution management. CI verifies the full reactor and the publish workflow deploys the full reactor, so adding the module to `framework/pom.xml` makes it part of the regular published artifact set. No per-artifact publication allowlist was found in the inspected workflows.
 
-This makes a dedicated module feasible without a separate repository or top-level aggregator entry, but it is still a public artifact/release decision. The resolved effective POM and dependency tree were not generated during this static audit. Before implementation, validate the new module's effective compile dependencies, reactor order, package/publication coordinates and compatibility artifact dependency direction in CI or a clean checkout.
+This makes the dedicated module feasible without a separate repository or top-level aggregator entry. The module is now registered in the nested reactor; the resolved effective POM and dependency tree have not yet been verified because the full CI build is currently blocked during AQLI bootstrap. Before release, validate effective compile dependencies, reactor order, package/publication coordinates and compatibility artifact dependency direction in a successful full build.
 ## Additive API implementation decision (2026-12-19)
 
 The candidate-module review was extended to the existing API/SPI artifacts. `andalus-security-api`, `andalus-communication-api` and `andalus-inference-api` have minimal compile-time dependency surfaces, but their ownership is respectively security, communication and inference; operational health does not belong in any of those domains. `andalus-runtime-spi` depends on core, agent, tool and provider modules; `andalus-execution-api` depends on communication and security APIs; `andalus-state-api` depends on SPI, extension and execution APIs; `andalus-agent-network-api` depends on communication and security APIs; `andalus-error-spi` exposes Jakarta REST; and the schema modules bring serialization/validation/runtime dependencies. These are not suitable lower-level owners for a cross-cutting health contract.
