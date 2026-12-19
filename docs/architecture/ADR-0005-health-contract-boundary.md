@@ -44,3 +44,22 @@ The health interfaces and value types themselves do not expose Quarkus or MicroP
 - No replacement of MicroProfile Health or raw Quarkus health endpoints.
 - No immediate Quarkus dependency removal or broad observability module refactor.
 - No assertion that external consumers do not exist.
+
+## Additional API inventory and destination recommendation (2026-12-19)
+
+The source-level public surface has now been enumerated:
+
+- `HealthCheck`: `name()`, `check() throws Exception`, default `isEnabled()`.
+- `HealthRegistry`: registration by name, single/all checks, timeout check, aggregate healthy/ready queries; interface only, with no implementation found.
+- `HealthResult`: record components `status`, `message`, `details`, `timestamp`, plus four static factories.
+- `HealthStatus`: four existing constants: HEALTHY, DEGRADED, UNHEALTHY, UNKNOWN.
+- `ReadinessCheck` and `LivenessCheck`: marker interfaces only.
+- Four public concrete probes: connection, disk space, memory and extension. They should not be moved into the portable contract artifact. In particular, the extension probe depends on Framework `Extension`, and currently returns healthy without evaluating extension state.
+
+A repository-scoped source search found no uses of the health package outside its own package and no Framework-module callers of `HealthRegistry`. The Runtime repository search found no package references. This does not establish the absence of external Maven consumers or consumers in unpublished repositories. The separate `andalus-spi` capability-health model is used for capability-provider health and remains a distinct concept.
+
+The candidate review rules out the obvious existing modules on semantic or dependency grounds: `andalus-extension` owns extension/resource descriptors; `andalus-common` depends on `andalus-core`; `andalus-core` pulls `andalus-spi` with Mutiny in public signatures; and `andalus-util` is not a suitable owner for a durable service-health API. `andalus-observability` has the right broad domain but an unsuitable dependency surface for a minimal contract.
+
+**Provisional destination recommendation:** create a dedicated dependency-minimal health API artifact (working name `andalus-health-api`) only after confirming reactor/publication wiring and resolved dependency constraints. This avoids overloading unrelated modules. It is not yet an implementation decision: preserve the existing package and signatures as compatibility facades/adapters until downstream compatibility and migration tests are in place.
+
+The compatibility inventory also identifies behavior to address in a later implementation review: URL-derived connection names are not stable component IDs; `HealthResult.details` accepts arbitrary object graphs; marker readiness/liveness interfaces have no enforceable aggregation semantics; and the current enum cannot express unavailable or not-applicable observations. These are additive design concerns, not grounds to change existing semantics silently.
