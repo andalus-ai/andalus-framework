@@ -80,5 +80,16 @@
       "status": "optional",
       "reason": "Wayang AgentSkill compatibility adapter; intentionally excluded from the portable default Framework reactor."
     }
+  ],
+  "adapter_surfaces": [
+    {
+      "module": "andalus-observability",
+      "package": "tech.kayys.andalus.health",
+      "type": "LegacyHealthObservationAdapter",
+      "kind": "compatibility-adapter",
+      "status": "candidate",
+      "direction": "andalus-observability -> andalus-health-api",
+      "note": "Requires explicit component descriptor, positive freshness window, message sanitizer and details sanitizer; does not reinterpret legacy HealthCheck activation."
+    }
   ]
 }
