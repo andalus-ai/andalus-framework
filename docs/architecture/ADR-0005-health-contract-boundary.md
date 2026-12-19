@@ -69,3 +69,21 @@ The compatibility inventory also identifies behavior to address in a later imple
 The Maven structure has a root aggregator for the nested `framework` reactor; individual artifacts are children of `framework/andalus-framework-parent`. A dedicated health API belongs in the nested reactor and would inherit the root group/version and GitHub Packages distribution management. CI verifies the full reactor and the publish workflow deploys the full reactor, so adding the module to `framework/pom.xml` makes it part of the regular published artifact set. No per-artifact publication allowlist was found in the inspected workflows.
 
 This makes a dedicated module feasible without a separate repository or top-level aggregator entry, but it is still a public artifact/release decision. The resolved effective POM and dependency tree were not generated during this static audit. Before implementation, validate the new module's effective compile dependencies, reactor order, package/publication coordinates and compatibility artifact dependency direction in CI or a clean checkout.
+## Additive API implementation decision (2026-12-19)
+
+The candidate-module review was extended to the existing API/SPI artifacts. `andalus-security-api`, `andalus-communication-api` and `andalus-inference-api` have minimal compile-time dependency surfaces, but their ownership is respectively security, communication and inference; operational health does not belong in any of those domains. `andalus-runtime-spi` depends on core, agent, tool and provider modules; `andalus-execution-api` depends on communication and security APIs; `andalus-state-api` depends on SPI, extension and execution APIs; `andalus-agent-network-api` depends on communication and security APIs; `andalus-error-spi` exposes Jakarta REST; and the schema modules bring serialization/validation/runtime dependencies. These are not suitable lower-level owners for a cross-cutting health contract.
+
+The Framework now introduces `andalus-health-api` as a separate, additive artifact. Its public package is `tech.kayys.andalus.health.api`, deliberately distinct from the existing compatibility package `tech.kayys.andalus.health`. The new module contains only JDK types in its production signatures and has JUnit as a test-only dependency.
+
+Initial contract types:
+- `HealthComponentId`: validated lowercase `namespace:component` stable identity.
+- `HealthActivation`: ENABLED, DISABLED, UNKNOWN.
+- `HealthAggregationPolicy`: REQUIRED, OPTIONAL, DISABLED, DIAGNOSTIC_ONLY.
+- `HealthObservationStatus`: UP, DOWN, UNKNOWN, UNAVAILABLE, NOT_APPLICABLE.
+- `HealthComponentDescriptor`: identity plus activation and aggregation policy, kept independent.
+- `HealthObservation`: immutable observation, timestamp/expiry and redacted string-only details.
+- `HealthProbe`: synchronous, transport-neutral probe SPI; scheduling, timeout and aggregation remain host responsibilities.
+
+The legacy package and its public signatures are unchanged. No legacy adapter is added yet because mapping legacy `DEGRADED` and arbitrary `Map<String,Object>` details into the new observation vocabulary needs an explicit, tested compatibility policy. The new artifact does not introduce a registry implementation or replace MicroProfile Health.
+
+The new module is included in the nested `framework` Maven reactor and therefore participates in the existing full-reactor CI and GitHub Packages publication workflows. The POM has no production dependencies by inspection; the effective POM and resolved dependency tree still require CI verification. The API contract is additive and initial; aggregation evaluation and Runtime/Quarkus adapters are subsequent increments.
