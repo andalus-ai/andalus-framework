@@ -1,6 +1,6 @@
 # ADR-0005: Health contract boundary
 
-- **Status:** Accepted for audit direction; module placement and implementation pending consumer/API inventory.
+- **Status:** Accepted; initial portable API and deterministic readiness evaluator implemented additively. Runtime compatibility adapters remain pending.
 - **Date:** 2026-12-19
 - **Scope:** Andalus Framework health contracts and observability dependency boundary.
 
@@ -17,10 +17,9 @@ The health interfaces and value types themselves do not expose Quarkus or MicroP
 1. Reuse and evolve the existing health package. Do not introduce a parallel registry or duplicate health API.
 2. Do not remove Quarkus Arc from `andalus-observability` in isolation and do not move the entire observability module.
 3. Keep current health types in place for compatibility while defining a narrow portable contract boundary.
-4. The destination for that portable contract is deliberately undecided until the complete public API, imports, consumers, service discovery, serialization and release compatibility map is complete.
-5. Prefer an existing low-level artifact if it is semantically suitable and acyclic. `andalus-extension` is dependency-light but its semantic ownership must be reviewed. `andalus-core` depends on `andalus-spi`, which exposes Mutiny types in public signatures, so it must not be described as a JDK-only boundary. A dedicated health API artifact is justified only if existing modules are unsuitable.
-6. Keep concrete host/process probes and CDI/Quarkus/MicroProfile wiring in implementation/adapter layers. The portable contract must not expose Quarkus, CDI, MicroProfile Health, Mutiny, Micrometer or OpenTelemetry types.
-7. Preserve existing `HealthCheck.name()`, `isEnabled()`, `HealthResult` constructor/accessors and current enum values; add new identity, capability activation/policy, unavailable/not-applicable and freshness semantics additively with explicit compatibility adapters.
+4. The dedicated andalus-health-api artifact is the portable contract boundary. Existing-module review found no semantically suitable, acyclic JDK-only owner.
+5. Keep concrete host/process probes and CDI/Quarkus/MicroProfile wiring in implementation/adapter layers. The portable contract must not expose Quarkus, CDI, MicroProfile Health, Mutiny, Micrometer or OpenTelemetry types.
+6. Preserve existing HealthCheck.name(), isEnabled(), HealthResult constructor/accessors and current enum values; new identity, activation/policy, observation states, freshness and readiness evaluation are additive. Do not silently adapt legacy DEGRADED or arbitrary object details.
 
 ## Consequences
 
@@ -87,3 +86,23 @@ Initial contract types:
 The legacy package and its public signatures are unchanged. No legacy adapter is added yet because mapping legacy `DEGRADED` and arbitrary `Map<String,Object>` details into the new observation vocabulary needs an explicit, tested compatibility policy. The new artifact does not introduce a registry implementation or replace MicroProfile Health.
 
 The new module is included in the nested `framework` Maven reactor and therefore participates in the existing full-reactor CI and GitHub Packages publication workflows. The POM has no production dependencies by inspection; the effective POM and resolved dependency tree still require CI verification. The API contract is additive and initial; aggregation evaluation and Runtime/Quarkus adapters are subsequent increments.
+
+
+## Deterministic readiness evaluation (2026-12-19)
+
+The portable artifact now includes a pure-JDK evaluator over a caller-supplied descriptor set, latest-observation set and one evaluation instant. It performs no probing, scheduling, clock access, registration, I/O or persistence.
+
+Aggregation semantics are deliberately fail-closed and deterministic:
+
+- Only components with REQUIRED policy can block readiness.
+- DISABLED policy and DISABLED activation are excluded.
+- OPTIONAL and DIAGNOSTIC_ONLY components remain visible but never block readiness.
+- An UNKNOWN activation blocks a REQUIRED component; optional/diagnostic unknown activation remains visible and non-blocking.
+- A required component blocks when its observation is missing, stale, future-dated, or has any status other than UP. Fresh UP is the only satisfying required observation.
+- A single supplied evaluation instant is used for all freshness decisions.
+- Duplicate descriptor IDs, duplicate observation IDs and observations for undeclared components are rejected instead of being silently collapsed or ignored.
+- Component result order follows descriptor input order; reports and component details are immutable.
+
+HealthReadinessReport exposes aggregate READY/NOT_READY and a per-component explanation. HealthEvaluationState describes observation/evaluation state while blocksReadiness independently communicates policy impact; this prevents optional unhealthy observations from being mistaken for aggregate failures.
+
+The API-surface inventory now lists andalus-health-api as a candidate public API module. Candidate classification is intentional: public compatibility/release policy and downstream Runtime adapter conformance remain open. The full Framework CI build is currently blocked before Maven by AQLI's unresolved com.google.ai.edge.litertlm:litertlm-jvm:0.20.2 dependency; the targeted health contract check passed, but the complete reactor has not yet been validated.
