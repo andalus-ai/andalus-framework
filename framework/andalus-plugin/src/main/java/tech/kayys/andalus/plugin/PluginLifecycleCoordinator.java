@@ -193,6 +193,7 @@ public final class PluginLifecycleCoordinator implements PluginLifecycleManager 
     }
 
     private void clearStoppedObservations(List<Plugin> candidates) throws Exception {
+        List<Plugin> stopped = new ArrayList<>();
         for (Plugin candidate : candidates) {
             String pluginId = candidate.id();
             boolean removed = plugins.getPlugin(pluginId).isEmpty();
@@ -203,8 +204,13 @@ public final class PluginLifecycleCoordinator implements PluginLifecycleManager 
                         || state == PluginState.RESOLVED;
             }
             if (removed) {
-                observedPlugins.remove(pluginId);
+                stopped.add(candidate);
             }
+        }
+        if (!stopped.isEmpty()) {
+            // Release host-owned resources only after the delegate confirms stop.
+            observer.afterStopped(List.copyOf(stopped));
+            stopped.forEach(plugin -> observedPlugins.remove(plugin.id()));
         }
     }
 
