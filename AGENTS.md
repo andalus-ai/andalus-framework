@@ -256,3 +256,14 @@ See [ADR-0004 — Agent and workflow ownership](docs/architecture/ADR-0004-agent
 
 
 The cross-project overlap register is [CROSS_PROJECT_CAPABILITY_CONSOLIDATION.md](docs/architecture/CROSS_PROJECT_CAPABILITY_CONSOLIDATION.md). It identifies the existing `andalus-engine` and `andalus-workflow` graph/scheduler/workflow APIs as consolidation candidates. Do not add or remove workflow APIs until their consumers and migration paths are mapped.
+
+
+## Health contract boundary guardrails
+
+- Read `docs/architecture/ADR-0005-health-contract-boundary.md` before changing `tech.kayys.andalus.health` or the `andalus-observability` module dependency graph.
+- Reuse and evolve the existing `HealthCheck`, `HealthRegistry`, `HealthResult`, `HealthStatus`, `ReadinessCheck` and `LivenessCheck` surface; do not add a parallel health registry or duplicate health package.
+- Do not assume `andalus-observability` is a portable contract artifact. Its POM includes engine, Quarkus Arc, Mutiny, Micrometer, OpenTelemetry, CDI and MicroProfile Config dependencies; keep the health contract free of these types and dependencies.
+- Do not remove `quarkus-arc` from `andalus-observability` as a one-line cleanup: `DefaultProvenanceStore` uses `@ApplicationScoped` and `@DefaultBean`, and `AdapterRoutingMetricsCollector` uses CDI and MicroProfile Config. Separate adapter wiring only with a complete consumer and packaging map.
+- Before choosing a destination for a portable health API, verify the full dependency graph and public API surface of `andalus-extension`, `andalus-core` and `andalus-spi`. `andalus-core` currently depends on `andalus-spi`, whose public signatures expose Mutiny; do not describe it as JDK-only.
+- Treat a narrow health API extraction as a candidate, not an approved new module. Prefer an existing suitable lower-level artifact if it is acyclic and dependency-light; create a new module only when the source/API and consumer map proves no existing artifact is appropriate.
+- Preserve existing health type source/binary compatibility with adapters and a deprecation window. Do not repurpose `name()` or `isEnabled()` as stable component ID or aggregation policy.
