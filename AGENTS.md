@@ -69,7 +69,8 @@ The deterministic-first Decision Engine and optional AI Decision Model are docum
 
 Before adding decision/orchestration APIs, read `docs/architecture/DECISION_ENGINE.md` and `docs/architecture/DECISION_ENGINE_SOURCE_AUDIT.md`.
 
-- Reuse the existing ExecutionGraph/ExecutionNode/ExecutionEdge and WorkflowEngine; do not add a parallel PlanGraph or workflow engine.
+- Reuse existing graph and workflow contracts; do not add a parallel PlanGraph or workflow engine. The canonical declarative dependency/data-flow graph is `tech.kayys.andalus.workflow.graph.ExecutionGraph` with `GraphScheduler`. The separate `tech.kayys.andalus.execution.ExecutionGraph` is an executable-node API with different semantics; do not treat it as an alias or silently migrate callers between them. See `docs/architecture/EXECUTION_GRAPH_OWNERSHIP_AUDIT.md` before changing either surface.
+- Keep graph-node readiness (`workflow.graph.GraphScheduler`) distinct from whole-execution admission/placement (`execution.control.ExecutionScheduler`). The legacy `tech.kayys.andalus.execution.ExecutionScheduler` is a third, graph-node scheduling API and must be audited independently before deprecation.
 - Keep capability routing, model routing and agent routing as distinct responsibilities.
 - Reuse CapabilityRegistry/CapabilityRouter for capability selection; do not create another capability catalog.
 - Reuse InferenceProvider for model invocation; a DecisionModel SPI, if needed, is a narrow semantic adapter, not a second inference-provider abstraction.
@@ -223,3 +224,35 @@ The active foundation workstream is coordinated across `andalus-ai/andalus-frame
 - Usage emitted through a provider invocation callback is scoped to that invocation; aggregate agent listener usage is not authoritative per-call usage.
 - Invocation identity is correlation metadata, not authorization. It must not contain prompts, credentials, tenant claims, or budget scopes.
 - Do not claim hard budget enforcement until trusted runtime identity, authoritative invocation-scoped usage, conservative reservation, and durable reconciliation are wired and tested.
+
+
+## Durable agent execution recovery guardrails
+
+Before changing agent pause, resume, retry, checkpoint, or recovery behavior, read `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md`, ADR-0002, ADR-0003 and ADR-0004.
+
+- Reuse `andalus-execution-api`'s immutable `ExecutionCheckpoint` and `CheckpointStore` as the portable checkpoint envelope and persistence port. Do not add a second generic checkpoint store or another recovery SPI without a documented consumer gap.
+- Keep Runtime-specific agent execution DTOs, codecs, durable stores, transaction boundaries, recovery workers, agent-definition revision resolution, provider configuration resolution, leases/fencing and tool invocation ledgers in the Runtime repository.
+- Do not treat `ExecutionDurableState`/`ExecutionCursor`, `ExecutionState`, `ExecutionStatus`, `ExecutionLifecycle` and `ExecutionLifecycleState` as interchangeable. Map each contract to its actual consumers before selecting or changing a canonical lifecycle model.
+- `CheckpointRestorer` is a generic adapter seam, not proof that an agent execution can be resumed. Do not pass it a fabricated durable state or a generic workflow cursor as a substitute for a ReAct continuation state.
+- `ResourceLease` is a physical-resource reservation contract, not an execution-worker lease or fencing token. Do not reuse it for worker fencing without proving its semantics and consumers.
+- `ModelRegistry` and `ModelDeploymentRegistry` describe model metadata and currently registered live deployments. They do not provide immutable historical provider/model configuration revisions; never persist provider instances or assume a current deployment recreates an old run.
+- `ToolResolver` resolves current tools. It does not by itself provide version pinning, idempotency, side-effect reconciliation or an invocation ledger.
+- `AgentDefinition` is a definition value, not a revision repository. Its metadata version and identity must not be mistaken for a durable immutable content revision unless the host's persistence contract proves that guarantee.
+- Resume revalidates current caller authorization and tenant ownership. Checkpoint data is never an authorization grant; secrets are re-resolved from the host.
+- Keep pause cooperative and fail closed when a complete continuation cursor or side-effect reconciliation is unavailable.
+
+
+## Cross-project ownership: Andalus and Gamelan
+
+See [ADR-0004 — Agent and workflow ownership](docs/architecture/ADR-0004-agent-workflow-ownership.md).
+
+- Andalus owns agent semantics and agent execution: agent definitions/lifecycle, reasoning, planning, delegation, model/provider routing, tools, MCP/A2A, memory, conversation context, agent budgets and agent-specific observability.
+- Gamelan owns general workflow semantics and durable orchestration: workflow definitions/compilation, typed graph ports, run lifecycle, scheduling/dispatch, worker coordination, durable history/checkpoints, recovery, generic retry/deadline/cancellation/suspension, joins and dynamic child executions.
+- Andalus MUST remain usable without Gamelan. Gamelan MUST remain usable without Andalus.
+- Integrate through explicit, versioned adapter contracts. Do not add Gamelan dependencies to portable Andalus framework contracts or Andalus agent domain types to Gamelan framework contracts.
+- Before adding an execution, graph, lifecycle, checkpoint, scheduler, retry, cancellation, memory or observability abstraction, inspect both repositories and existing adapters. Extend the authoritative owner's contract instead of creating a parallel implementation.
+- Keep agent invocation lifecycle distinct from workflow run lifecycle; agent memory distinct from workflow state; agent reasoning/provenance graphs distinct from durable executable workflow graphs.
+- Wayang owns business-facing authoring and composition; it must not reimplement either runtime's authoritative execution lifecycle.
+
+
+The cross-project overlap register is [CROSS_PROJECT_CAPABILITY_CONSOLIDATION.md](docs/architecture/CROSS_PROJECT_CAPABILITY_CONSOLIDATION.md). It identifies the existing `andalus-engine` and `andalus-workflow` graph/scheduler/workflow APIs as consolidation candidates. Do not add or remove workflow APIs until their consumers and migration paths are mapped.

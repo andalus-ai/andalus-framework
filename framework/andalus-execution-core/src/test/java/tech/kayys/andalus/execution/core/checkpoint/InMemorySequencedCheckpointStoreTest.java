@@ -20,9 +20,11 @@ class InMemorySequencedCheckpointStoreTest {
     void appendAllocatesMonotonicSequenceForConcurrentWriters() throws Exception {
         InMemoryExecutionCheckpointStore store = new InMemoryExecutionCheckpointStore();
         int writers = 64;
-        ExecutorService pool = Executors.newFixedThreadPool(8);
-        // Only the eight worker threads can reach this barrier before the start gate opens.
-        CountDownLatch ready = new CountDownLatch(8);
+        int workers = 8;
+        ExecutorService pool = Executors.newFixedThreadPool(workers);
+        // Only the active worker threads can reach the start barrier. Waiting for all
+        // 64 submitted tasks would deadlock: the first 8 occupy every pool thread.
+        CountDownLatch ready = new CountDownLatch(workers);
         CountDownLatch start = new CountDownLatch(1);
         try {
             List<Future<ExecutionCheckpoint>> futures = new java.util.ArrayList<>();

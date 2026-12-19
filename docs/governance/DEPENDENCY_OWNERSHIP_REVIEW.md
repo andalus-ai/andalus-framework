@@ -67,8 +67,15 @@ A same-simple-name `InMemoryApprovalStore` also exists in `andalus-execution-api
 
 Do not consolidate these based on their simple class names. The ownership question is whether they represent distinct tool-governance and human-interaction domains (current evidence supports that distinction), not whether one class should be mechanically deleted. The accurate next step is to document their boundary and consider clearer naming/package documentation, with compatibility analysis before any public rename.
 
-### Checkpoint artifact collision — unresolved
+### Checkpoint FQN migration — resolved; semantic overlap remains (2026-12-16)
 
-`andalus-runtime-spi` and `andalus-engine` both still declare `tech.kayys.andalus.execution.CheckpointStore` with incompatible method signatures and payloads (`String`/`AgentContext` versus `UUID`/`ExecutionSnapshot`). Runtime Core directly depends on both artifacts. The engine's replacement `EngineSnapshotStore` now exists, but the old engine declaration remains in the source tree; the migration is incomplete.
+The former same-FQN collision between `andalus-runtime-spi` and `andalus-engine` is resolved in current Framework main:
 
-This is a concrete classpath collision risk and should be treated as a P1 integration blocker until the dependency graph and JAR contents can be inspected. Do not use dependency order/exclusions as a permanent fix. After external consumer and release-compatibility review, remove the stale engine declaration without a same-FQN alias, then add duplicate-FQN artifact verification. The Runtime-SPI AgentContext recovery contract is a separate live migration and should not be removed as part of this engine cleanup.
+- `andalus-runtime-spi` retains `tech.kayys.andalus.execution.CheckpointStore` for legacy `AgentContext` snapshots.
+- The former engine declaration at `tech.kayys.andalus.execution.CheckpointStore` is absent from current source.
+- The engine-local snapshot port is `tech.kayys.andalus.engine.snapshot.EngineSnapshotStore`, with a distinct FQN and `ExecutionSnapshot` payload.
+- `andalus-execution-api` retains its separate `tech.kayys.andalus.execution.checkpoint.CheckpointStore` for versioned `ExecutionCheckpoint` records; `andalus-state-api` retains its state-layer checkpoint contract.
+
+Do not report the historical engine/Runtime-SPI duplicate FQN as a current Framework source defect, and do not recreate a compatibility alias under the old FQN. The Framework repository includes `scripts/check-checkpoint-artifact-compatibility.py` to guard the packaged artifact boundary; its successful execution still needs CI/build evidence.
+
+The remaining P1 concern is semantic and operational: Runtime currently writes a lifecycle checkpoint and the legacy AgentContext checkpoint sequentially, prefers the lifecycle record when resuming, and retains the legacy store as fallback. These representations have different payloads and guarantees. The next work is to map writers, readers, codec registrations, stores, persisted schema, and external consumers, then define a coordinated migration. Do not remove the Runtime-SPI AgentContext contract or the Runtime's `andalus-engine` dependency as part of the FQN cleanup; the engine artifact remains consumed for other engine contracts.

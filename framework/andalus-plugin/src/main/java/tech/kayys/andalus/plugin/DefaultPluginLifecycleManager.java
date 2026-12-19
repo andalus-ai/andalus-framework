@@ -257,8 +257,20 @@ public final class DefaultPluginLifecycleManager implements PluginLifecycleManag
         }
 
         if (state == PluginState.ERROR) {
-            transition(id, PluginState.STOPPED);
-            startupOrder.remove(id);
+            // ERROR may still own partially initialized resources. Ask the
+            // plugin to finish cleanup; never convert an error to STOPPED
+            // without a successful stop operation.
+            transition(id, PluginState.STOPPING);
+            try {
+                plugin.stop();
+                transition(id, PluginState.STOPPED);
+                startupOrder.remove(id);
+            } catch (Exception cleanupFailure) {
+                transition(id, PluginState.ERROR);
+                throw new PluginLifecycleException(
+                        "Failed to clean up errored plugin: " + id,
+                        cleanupFailure);
+            }
             return;
         }
 

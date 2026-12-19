@@ -95,3 +95,17 @@ The Runtime-SPI checkpoint contract remains live: Runtime's `AgentExecutionServi
 
 The lease-observability characterization test now waits for the structured `RENEWAL_SUCCEEDED` observation, not merely for the fake lease manager's renewal method to begin. The latter signalled before the handler emitted the observation and allowed the task to finish/cancel the scheduler first, making the assertion race-dependent. This is a test synchronization correction; production lease behavior is unchanged.
 This ADR records a proposed ownership model and investigation checklist. The engine now contains the new `EngineSnapshotStore` declaration with an `Optional` latest lookup, but the old engine-local `tech.kayys.andalus.execution.CheckpointStore` source declaration still exists. Therefore the FQN migration is **not complete**: the old engine declaration still collides with Runtime-SPI's incompatible `tech.kayys.andalus.execution.CheckpointStore`, and Runtime Core declares direct dependencies on both artifacts. The stale declaration must not be treated as removed or the collision as resolved. Complete external consumer/release compatibility review, remove the old engine declaration without adding a same-FQN alias, and verify packaged artifacts/classpaths before considering this ADR implemented. The broader Runtime AgentContext recovery migration remains separately blocked on payload/serialization comparison, recovery-flow tests and clean Framework/Runtime builds.
+
+### Runtime recovery precedence verified (2026-12-10)
+
+The current Runtime AgentExecutionService.resume path has now been traced and characterized:
+
+1. It loads the latest lifecycle checkpoint from Runtime's ExecutionCheckpointStore.
+2. If a lifecycle checkpoint exists, its embedded AgentContext is authoritative.
+3. Only when no lifecycle checkpoint exists does Runtime consult the legacy Runtime-SPI CheckpointStore.
+4. The legacy store is therefore a migration/read fallback, not a peer source of truth. A lifecycle checkpoint load/decode error is not silently masked by loading an older legacy context.
+5. Runtime checkpoint creation still writes the lifecycle checkpoint first and then writes the legacy context snapshot. These writes are sequential, not atomic. The legacy write preserves fallback availability for executions that have no lifecycle checkpoint, but can fail after the authoritative lifecycle checkpoint has committed.
+
+Runtime is adding executable tests for lifecycle precedence, legacy-only fallback, and the both-missing case. This narrows the migration contract but does not complete the migration: the legacy write path still needs an explicit deprecation/removal policy, and durable restart/rollback behavior remains unproven.
+
+**Migration rule:** never read the legacy snapshot in preference to an existing lifecycle checkpoint. Do not remove the legacy write or fallback until supported deployments have a documented migration window and the canonical lifecycle store has proven durable recovery.

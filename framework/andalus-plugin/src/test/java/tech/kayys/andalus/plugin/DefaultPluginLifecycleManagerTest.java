@@ -59,7 +59,7 @@ final class DefaultPluginLifecycleManagerTest {
     }
 
     @Test
-    void initializeFailureMovesPluginToError() {
+    void initializeFailureMovesPluginToError() throws Exception {
         DefaultPluginRegistry registry = new DefaultPluginRegistry();
         TestPlugin plugin = new TestPlugin("test-plugin");
         plugin.failInitialize = true;
@@ -73,6 +73,28 @@ final class DefaultPluginLifecycleManagerTest {
         );
 
         assertEquals(PluginState.ERROR, lifecycle.getPluginState("test-plugin"));
+        lifecycle.disablePlugin("test-plugin");
+        assertEquals(PluginState.STOPPED, lifecycle.getPluginState("test-plugin"));
+        assertEquals(1, plugin.stopCount.get());
+    }
+
+    @Test
+    void failedCleanupRemainsErroredAndCanBeRetried() throws Exception {
+        DefaultPluginRegistry registry = new DefaultPluginRegistry();
+        TestPlugin plugin = new TestPlugin("test-plugin");
+        registry.register(plugin);
+
+        DefaultPluginLifecycleManager lifecycle = new DefaultPluginLifecycleManager(registry);
+        lifecycle.enablePlugin("test-plugin");
+        plugin.failStop = true;
+
+        assertThrows(PluginLifecycleException.class, () -> lifecycle.disablePlugin("test-plugin"));
+        assertEquals(PluginState.ERROR, lifecycle.getPluginState("test-plugin"));
+
+        plugin.failStop = false;
+        lifecycle.disablePlugin("test-plugin");
+        assertEquals(PluginState.STOPPED, lifecycle.getPluginState("test-plugin"));
+        assertEquals(2, plugin.stopCount.get());
     }
 
     @Test
@@ -101,6 +123,7 @@ final class DefaultPluginLifecycleManagerTest {
         private final AtomicInteger startCount = new AtomicInteger();
         private final AtomicInteger stopCount = new AtomicInteger();
         private boolean failInitialize;
+        private boolean failStop;
 
         private TestPlugin(String id) {
             this.id = id;
@@ -152,6 +175,9 @@ final class DefaultPluginLifecycleManagerTest {
         @Override
         public void stop() {
             stopCount.incrementAndGet();
+            if (failStop) {
+                throw new IllegalStateException("Shutdown failed");
+            }
         }
     }
 }

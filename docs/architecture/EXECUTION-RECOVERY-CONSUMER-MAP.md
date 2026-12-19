@@ -165,8 +165,8 @@ Do not add another cancellation token or lifecycle enum until the current contra
 |---|---|---|
 | `andalus-execution-api` checkpoint `CheckpointStore` | `andalus-execution-core/.../InMemoryExecutionCheckpointStore.java`; `DefaultRecoveryManager`, `DefaultExecutionMobility`, `DefaultMigrationCoordinator` | Has sequence, payload, manifest/integrity and atomic-append requirements; in-memory implementation is not durable |
 | `andalus-state-api` checkpoint `CheckpointStore` | `andalus-state-core/.../InMemoryCheckpointStore.java` | State-layer checkpoint contract; keep separate unless consumer semantics prove overlap |
-| Engine `CheckpointStore` | `andalus-engine/.../execution/CheckpointStore.java` | Targeted search found no implementation/call site beyond declaration; has unsafe null default for latest lookup |
-| Runtime-SPI `CheckpointStore` | Implemented in Runtime by `InMemoryCheckpointStore` | Runtime's legacy AgentContext recovery path; same FQN as engine contract |
+| Engine snapshot port | `andalus-engine/.../engine/snapshot/EngineSnapshotStore.java` | Distinct engine-local `ExecutionSnapshot` port; no production implementation/call site confirmed in the inspected map |
+| Runtime-SPI `CheckpointStore` | Implemented in Runtime by `InMemoryCheckpointStore` | Runtime's legacy AgentContext recovery path; distinct FQN from the engine-local `EngineSnapshotStore` |
 
 Framework execution recovery tests identified in the tree include:
 
@@ -184,7 +184,7 @@ The existence of these tests does not prove that they pass or that Runtime's ReA
 
 The following items remain unverified and block a safe migration:
 
-1. **AgentContext codec:** no versioned serialization codec or serializer registration for Runtime's direct `AgentContext` checkpoint was identified in the targeted paths. Confirm whether other modules provide one.
+1. **AgentContext codec:** Runtime already has `AgentContextCheckpointCodec` (schema version 1, allow-listed value algebra, bounded history) and `ExecutionCheckpointEnvelopeCodec`. The remaining gap is verifying that the authoritative durable writer/reader path actually uses these codecs and maps their payload into the Framework execution checkpoint envelope; do not build a second codec.
 2. **Payload schema:** define which request, message history, tool results, pending approvals, model/provider identity, tool idempotency keys, cache references and other state must survive resume.
 3. **Framework envelope mapping:** map Runtime status/phase/attempt/iteration and AgentContext into a versioned payload plus Framework manifest/attempt/sequence metadata.
 4. **Attempt identity:** Runtime's current checkpoint record has integer attempt but no Framework `AttemptId`; define stable mapping.
@@ -200,17 +200,17 @@ This map supports the direction proposed by ADR-0002 and ADR-0003, subject to co
 
 - **Framework execution API:** own the portable execution checkpoint envelope and its conformance requirements.
 - **Framework state API:** remain a separate state/provenance checkpoint capability.
-- **Framework Runtime-SPI legacy AgentContext store:** migrate out of the colliding package and retain only as a temporary compatibility adapter if external consumers require it.
+- **Framework Runtime-SPI legacy AgentContext store:** the historical FQN collision is resolved; retain its existing FQN during the compatibility window, map all consumers, and deprecate only through an approved source/binary/serialized compatibility plan.
 - **Runtime:** own live execution lifecycle arbitration, AgentContext codec/versioning, concrete durable store adapters, provider/tool cancellation wiring and resume orchestration.
 - **Runtime checkpoint model:** replace or adapt the Runtime-local record only after its fields are mapped to the Framework envelope and no recovery information is lost.
 - **Harness lifecycle/cancellation:** determine whether it is a separate durable harness/control-plane path or should coordinate with Runtime execution. Do not silently merge it with the ReAct lifecycle.
-- **Engine snapshot store:** remove the duplicate FQN only after confirming no supported consumer depends on its graph snapshot semantics; if required, use a distinctly named engine-specific adapter.
+- **Engine snapshot store:** `EngineSnapshotStore` already has a distinct FQN. Confirm whether a real graph-snapshot consumer exists; retain or remove it only with consumer evidence, without reintroducing the old `CheckpointStore` FQN.
 
 ### Migration sequence
 
 1. Complete unresolved writer/reader/serializer/consumer inventory.
 2. Add Runtime characterization tests for checkpoint order, pause, cancel, resume and callback races.
-3. Define and test a versioned AgentContext codec.
+3. Reuse and verify the existing versioned `AgentContextCheckpointCodec` and `ExecutionCheckpointEnvelopeCodec`; add only missing compatibility, corruption, bounds and persistence tests.
 4. Implement a Runtime adapter to the Framework execution checkpoint API; initially preserve the legacy read path.
 5. Establish one authoritative checkpoint writer and a reconciliation/compatibility strategy.
 6. Make resume load and validate the authoritative checkpoint and continue from a documented safe point.
@@ -220,8 +220,8 @@ This map supports the direction proposed by ADR-0002 and ADR-0003, subject to co
 
 ## 9. Required next verification work
 
-- [ ] Search all Framework and Runtime source for imports, implementations, injection points and method references to each checkpoint contract.
-- [ ] Search for `AgentContext` serializers, Jackson modules, custom codecs, persistence adapters and schema registrations.
+- [ ] Reconfirm all Framework and Runtime imports, implementations, injection points and method references to the remaining checkpoint contracts; the former engine/Runtime-SPI same-FQN declaration has been removed from current Framework source.
+- [ ] Trace registration and production use of `AgentContextCheckpointCodec` and `ExecutionCheckpointEnvelopeCodec` through the authoritative writer, durable adapter and resume reader; verify schema/version/error handling.
 - [ ] Map ReAct checkpoint callback invocation frequency and the exact AgentContext instance passed at each checkpoint.
 - [ ] Trace execution cache reads/writes and whether `loadCacheRefs` is consumed by resume in current source.
 - [ ] Trace EventLedger implementations, persistence guarantees and resume/replay consumers.
@@ -313,3 +313,49 @@ Runtime Core's POM directly depends on both `andalus-runtime-spi` and `andalus-e
 - Map artifact/resource references, request/response polymorphism, arbitrary context values, history normalization and cache references before implementing the codec.
 - Keep the Framework execution checkpoint envelope and Runtime AgentContext codec responsibilities separate. Do not collapse the state checkpoint API or harness journal snapshots into the same store without evidence.
 - Resolve the duplicate `CheckpointStore` FQN with explicit artifact/JAR and downstream consumer evidence; do not rely on classpath order or add a same-FQN compatibility alias.
+
+
+## 12. R1 contract reconciliation — no new Framework recovery SPI
+
+**Status:** source-level contract reconciliation; implementation and conformance verification remain pending.  
+**Audit date:** 2026-12-17
+
+R1 reviewed the existing Framework contracts against the Runtime agent-recovery requirements. The decision is to reuse the existing portable checkpoint envelope and avoid introducing another generic recovery/checkpoint API. The existing types do not, by themselves, provide an agent-specific durable continuation protocol.
+
+### 12.1 Contract disposition
+
+| Existing contract | Current semantics evidenced in source | R1 disposition |
+|---|---|---|
+| `execution.checkpoint.ExecutionCheckpoint` + `CheckpointStore` | Immutable opaque payload bytes, `AttemptId`, monotonic sequence, integrity manifest, atomic append/latest/history port. | Canonical portable checkpoint envelope and store port. Runtime owns a deterministic, versioned payload DTO and codec. |
+| `CheckpointRestorer` + `CheckpointRestorationRequest` | Generic runtime adapter restores from an `ExecutionCheckpoint` plus `ExecutionDurableState` and target worker ID. | Reusable generic restoration seam, but not sufficient for ReAct recovery. Do not fabricate a workflow cursor or mobility state to call it. Extend only if a concrete multi-consumer gap is demonstrated. |
+| `ExecutionDurableState` + `ExecutionCursor` | Generic execution mobility/workflow cursor; identity is workflow/agent oriented, cursor has workflow/node/attempt/phase/offset. | Do not treat as the ReAct continuation cursor or duplicate the checkpoint payload. It may be referenced/adapted only where the owning workflow runtime can prove a lossless mapping. |
+| `ExecutionLifecycleState` | Control-plane state enum includes PAUSING, PAUSED, CHECKPOINTING, CHECKPOINTED, MIGRATING, RESUMING and RECOVERING. | Candidate control-plane lifecycle vocabulary; map Runtime states and actual consumers before adopting it as the canonical persisted state. |
+| `ExecutionLifecycle` | Invocation lifecycle: authorization, obligation wait, running, suspended/resuming and terminal outcomes. | Keep invocation semantics distinct from worker/control-plane lifecycle. |
+| `ExecutionState` + `ExecutionStateMachine` | Generic durable state machine with CREATED/ADMITTED/STARTING/RUNNING/CHECKPOINTING/PAUSED/RESUMING/RECOVERABLE and other states. | Separate abstraction with an incomplete consumer map; do not assume it is interchangeable with `ExecutionLifecycleState`. |
+| `ExecutionStatus` | Mobility-oriented status values including SUSPENDED, MIGRATING and RECOVERING. | Keep mobility semantics distinct until its consumers and mapping are documented. |
+| `ResourceLease` | Time-bounded lease for a physical `ResourceId`. | Not an execution lease/fencing token. Runtime must own execution lease generation/CAS unless an existing execution-specific contract is found. |
+| `ModelRegistry` / `ModelDeploymentRegistry` | Model catalog and currently available deployment registry; `ModelDeployment` contains a live provider instance and runtime config. | Useful for current dispatch only. Not a historical immutable provider/model configuration snapshot; do not serialize live provider objects or infer a prior revision. |
+| `ToolResolver` / `ResolvedTool` | Resolves an invocation to current `Tool`, `ToolExecutor` and provider ID. | Current dispatch resolution only. Does not provide a durable tool version manifest, idempotency contract, side-effect reconciliation or invocation ledger. |
+| `core.AgentDefinition` | Definition object with identity, metadata, tools, skills, model reference and configuration. | Not a revision repository. A host-owned revision-aware resolver/content store is required for historical reconstruction; metadata version alone is not proof of immutable content identity. |
+
+### 12.2 R1 architecture decisions
+
+1. **No new generic checkpoint API.** The Framework `ExecutionCheckpoint`/`CheckpointStore` remains the portable persistence contract. Runtime-specific payload and persistence adapter work remains in Runtime.
+2. **No generic mobility-state reuse as a shortcut.** The Framework has multiple lifecycle/state abstractions with different scopes. Complete their consumer map and select explicit adapters before changing public state types or persisted values.
+3. **No generic provider/tool history claim.** Existing model and tool registries resolve current deployments and current tools. Immutable revision identity, provider configuration snapshots, tool schemas/versions and side-effect semantics must be supplied by host/runtime-owned versioned records.
+4. **No execution-fencing claim from ResourceLease.** Physical resource leases do not establish single-worker ownership of an agent execution. Execution lease/CAS/fencing belongs in Runtime unless a truly execution-scoped contract with matching semantics is found.
+5. **Definition revision is host-owned.** Framework `AgentDefinition` remains a portable value. Runtime must depend on a narrow revision resolver port supplied by the host integration; do not couple Runtime Core to the REST module or turn Framework into an agent-definition database.
+6. **Security is re-evaluated.** Persist owner and immutable execution provenance for audit, but re-authenticate and re-authorize every resumed action. Never restore privileges from a checkpoint.
+
+### 12.3 Required Runtime implementation inputs
+
+Before Runtime R2 adds source code, the host integration must identify:
+
+- The authoritative tenant-scoped agent-definition repository and immutable revision/digest semantics.
+- Provider/model configuration revision and secret-reference resolution semantics.
+- Stable tool IDs, schema/version identity, current authorization and idempotency/reconciliation support.
+- The exact ReAct conversation/iteration state and provider result references needed for deterministic continuation.
+- Transaction boundaries for checkpoint append, cursor advance and invocation intent/outcome records.
+- An execution-scoped lease/CAS/fencing store and its failure/expiry semantics.
+
+No Framework source API is added or changed by this R1 reconciliation.

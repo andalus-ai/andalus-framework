@@ -72,3 +72,21 @@ A Runtime adapter is acceptable only when all of these are defined and tested:
 ## Acceptance gate
 
 No production adapter is approved until the invariants above have executable tests and a real durable adapter demonstrates recovery after process restart. Documentation and an in-memory round trip alone do not satisfy this gate.
+
+
+## R1 reconciliation: Framework contract is sufficient for the envelope, not for agent-specific recovery (2026-12-17)
+
+The existing Framework API is sufficient to represent and persist a versioned opaque Runtime checkpoint payload with attempt identity, sequence, integrity manifest and atomic append semantics. R1 therefore rejects adding another generic checkpoint envelope/store or a second recovery SPI.
+
+The following distinctions are normative for the Runtime adapter:
+
+- `ExecutionCheckpoint` is the portable record and `CheckpointStore` is the persistence port. Runtime's DTO/codec maps its lifecycle, phase, context, exact definition/provider/tool revision references, ReAct cursor and invocation ledger references into the payload.
+- `CheckpointRestorer` is a generic adapter seam whose request also requires `ExecutionDurableState` and a target worker ID. It is not a complete agent-execution recovery API and must not be invoked with fabricated mobility state.
+- `ExecutionDurableState`/`ExecutionCursor` are not a substitute for ReAct conversation and tool-call continuation state.
+- `ResourceLease` is scoped to a physical resource ID and is not an execution-worker lease/fencing generation.
+- `ModelDeploymentRegistry` and `ToolResolver` resolve current runtime objects. They do not guarantee historical immutable revisions; persist stable IDs/revisions/schema digests from host-owned authoritative sources, never provider instances or credentials.
+- Runtime must revalidate current authorization and resolve current secrets at recovery time.
+
+The adapter must not infer attempt identity from an integer, derive sequence from timestamps/history length, or claim exactly-once tool execution without tool-level idempotency or reconciliation. Existing schema-v1 Runtime payloads remain a compatibility reader concern; canonical writes require a versioned DTO, stable AttemptId and atomic sequence allocation.
+
+The source map is recorded in `EXECUTION-RECOVERY-CONSUMER-MAP.md` section 12. This ADR remains proposed until Runtime provides the required adapter, conformance, restart and failure-injection evidence.

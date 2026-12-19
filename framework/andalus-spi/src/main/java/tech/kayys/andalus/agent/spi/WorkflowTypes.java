@@ -40,5 +40,38 @@ public final class WorkflowTypes {
 
     public record Signal(String name, Map<String, Object> payload) {}
 
-    public record WorkflowCapabilities(boolean supportsSuspension, boolean supportsSignals, boolean supportsHistory, boolean supportsVersioning, int maxConcurrentRuns, List<String> supportedTransports) {}
+    /**
+     * Capabilities reported by a durable workflow backend.
+     *
+     * <p>{@code maxConcurrentRuns} is the backend's known, configured concurrency
+     * limit. A positive value is an explicit limit; {@code 0} means the backend
+     * cannot currently report a reliable limit. Implementations must not invent
+     * a positive value or use zero to mean that no runs are allowed.</p>
+     *
+     * <p>{@code supportedTransports} lists transport identifiers actually
+     * supported by the backend instance.</p>
+     *
+     * @param supportsSuspension whether run suspension is supported
+     * @param supportsSignals whether external signals are supported
+     * @param supportsHistory whether execution history is supported
+     * @param supportsVersioning whether workflow versioning is supported
+     * @param maxConcurrentRuns known concurrency limit, or {@code 0} when unknown
+     * @param supportedTransports transports supported by this backend instance
+     */
+    public record WorkflowCapabilities(
+            boolean supportsSuspension,
+            boolean supportsSignals,
+            boolean supportsHistory,
+            boolean supportsVersioning,
+            int maxConcurrentRuns,
+            List<String> supportedTransports) {
+        public WorkflowCapabilities {
+            if (maxConcurrentRuns < 0) {
+                throw new IllegalArgumentException("maxConcurrentRuns must be zero (unknown) or positive");
+            }
+            supportedTransports = supportedTransports == null
+                    ? List.of()
+                    : List.copyOf(supportedTransports);
+        }
+    }
 }
