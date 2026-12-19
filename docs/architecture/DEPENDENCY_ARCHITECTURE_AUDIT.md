@@ -163,3 +163,11 @@ The Framework has a separate capability-provider health model under `andalus-spi
 - `andalus-observability` has the right broad domain but an unsuitable dependency surface for a minimal API consumer.
  
 **Provisional recommendation:** reserve a dedicated, dependency-minimal health contract artifact (for example, `andalus-health-api`) rather than placing the contract in `extension`, `common`, `core` or `util`. This is a design recommendation, not authorization to create the module yet. Before implementation, verify root and nested reactor wiring, publication coordinates/version policy, package compatibility strategy, and the actual resolved dependency graph. Keep existing FQNs and types as compatibility facades/adapters during a planned migration; do not move classes in-place based only on the absence of in-repository references.
+
+### Reactor and publication feasibility check (2026-12-19)
+
+The Framework build is a nested Maven reactor: the repository root `andalus-framework-build` aggregates `framework`, and `framework/andalus-framework-parent` aggregates individual artifacts. A new `andalus-health-api` would therefore be added as a child module in `framework/pom.xml`; it would not be added as a separate root module. Child artifacts inherit group/version and the repository's GitHub Packages distribution management from the root parent chain.
+
+The inspected `.github/workflows/ci.yml` builds/verifies the full Maven reactor, while `.github/workflows/publish.yml` packages and deploys the full reactor to GitHub Packages. The release workflow uses Maven version updates across the reactor. No separate artifact allowlist was found in these workflows. Thus reactor inclusion is mechanically straightforward, but it makes the new artifact part of the published Framework release set and requires normal API/version/release review.
+
+This is a static POM/workflow inspection. The effective POM and resolved dependency tree have not been generated in this audit; no Maven command was run. Confirm those in CI or a clean checkout before implementation. In particular, ensure the proposed health API POM has no accidental inherited compile dependencies and that the compatibility artifact's dependency direction is acyclic.
