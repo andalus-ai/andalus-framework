@@ -27,6 +27,7 @@ class HealthObservationTest {
         source.put("mutated", "after-construction");
 
         assertEquals(Map.of("backend", "postgres"), observation.details());
+        assertFalse(observation.isFreshAt(OBSERVED_AT.minusNanos(1)));
         assertTrue(observation.isFreshAt(EXPIRES_AT));
         assertFalse(observation.isFreshAt(EXPIRES_AT.plusNanos(1)));
         assertThrows(UnsupportedOperationException.class,
