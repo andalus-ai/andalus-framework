@@ -9,6 +9,7 @@ package tech.kayys.andalus.health.api;
  */
 public enum HealthObservationStatus {
     UP,
+    DEGRADED,
     DOWN,
     UNKNOWN,
     UNAVAILABLE,
