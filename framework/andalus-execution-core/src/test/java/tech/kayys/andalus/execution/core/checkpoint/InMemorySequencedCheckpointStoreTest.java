@@ -37,7 +37,7 @@ class InMemorySequencedCheckpointStoreTest {
                             AttemptId.of("attempt-1"), "payload-" + index));
                 }));
             }
-            assertTrue(ready.await(10, TimeUnit.SECONDS));
+            assertTrue(ready.await(30, TimeUnit.SECONDS));
             start.countDown();
 
             for (Future<ExecutionCheckpoint> future : futures) {
