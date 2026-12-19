@@ -129,3 +129,13 @@ The host observer must have an explicit, validated plugin-to-adapter ownership
 mapping. Do not assume `Plugin.extensions()` contains inference providers or
 that ServiceLoader providers are owned by a particular plugin without a tested
 discovery contract.
+
+## Post-stop resource release
+
+PluginLifecycleObserver.afterStopped(plugins) runs only after the lifecycle delegate returns successfully and the coordinator confirms the affected plugins are stopped, resolved/loaded, or removed from the registry. Hosts should release retained adapter/resource handles only for this confirmed set.
+
+If delegate shutdown fails, afterStopped is not invoked. The plugin-to-resource ownership mapping must remain available for a later retry. If an afterStopped callback itself fails, the coordinator retains its observation so the callback can be retried on a subsequent lifecycle reconciliation.
+
+For inference adapters, use identity-conditional removal (unregisterProvider(providerId, expectedAdapter)) rather than ID-only removal. This prevents a stale plugin callback from removing a replacement adapter that happens to reuse the same logical provider ID. This conditional operation is a concrete DefaultInferenceRuntime capability, not part of the portable InferenceRuntime execution interface.
+
+The observer remains a host integration seam. This Framework change does not itself wire a Runtime provider lifecycle manager or resolve the separate CDI-global versus plugin-owned provider composition problem.
