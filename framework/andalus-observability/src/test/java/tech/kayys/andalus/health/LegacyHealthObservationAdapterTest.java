@@ -38,13 +38,12 @@ class LegacyHealthObservationAdapterTest {
 
     @Test
     void usesExplicitDescriptorAndCallerSuppliedFreshness() {
-        HealthObservationStatus ignored = HealthObservationStatus.UP;
         HealthObservation observation = adapt(HealthStatus.HEALTHY);
 
         assertEquals(REQUIRED.id(), observation.componentId());
         assertEquals(OBSERVED_AT, observation.observedAt());
         assertEquals(OBSERVED_AT.plusSeconds(45), observation.expiresAt());
-        assertEquals("", observation.message());
+        assertEquals("sanitized:", observation.message());
     }
 
     @Test
@@ -57,7 +56,7 @@ class LegacyHealthObservationAdapterTest {
                 OBSERVED_AT.toEpochMilli());
 
         var observation = LegacyHealthObservationAdapter.adapt(
-                REQUIRED, result, Duration.ofSeconds(45), details -> {
+                REQUIRED, result, Duration.ofSeconds(45), message -> "sanitized:" + message, details -> {
                     invoked.set(true);
                     assertThrows(UnsupportedOperationException.class,
                             () -> details.put("injected", "value"));
@@ -65,6 +64,7 @@ class LegacyHealthObservationAdapterTest {
                 });
 
         assertTrue(invoked.get());
+        assertEquals("sanitized:ok", observation.message());
         assertEquals(Map.of("poolSize", "12"), observation.details());
         assertFalse(observation.details().containsKey("password"));
         assertFalse(observation.details().containsKey("opaque"));
@@ -87,15 +87,16 @@ class LegacyHealthObservationAdapterTest {
                 HealthStatus.HEALTHY, null, Map.of(), OBSERVED_AT.toEpochMilli());
 
         assertThrows(IllegalArgumentException.class, () ->
-                LegacyHealthObservationAdapter.adapt(REQUIRED, result, Duration.ZERO, ignored -> Map.of()));
+                LegacyHealthObservationAdapter.adapt(REQUIRED, result, Duration.ZERO, message -> message, ignored -> Map.of()));
         assertThrows(IllegalArgumentException.class, () ->
                 LegacyHealthObservationAdapter.adapt(
                         REQUIRED,
                         new HealthResult(HealthStatus.HEALTHY, null, null, OBSERVED_AT.toEpochMilli()),
                         Duration.ofSeconds(1),
+                        message -> message,
                         ignored -> Map.of()));
         assertThrows(IllegalArgumentException.class, () ->
-                LegacyHealthObservationAdapter.adapt(REQUIRED, result, Duration.ofSeconds(1), ignored -> null));
+                LegacyHealthObservationAdapter.adapt(REQUIRED, result, Duration.ofSeconds(1), message -> message, ignored -> null));
     }
 
     private static tech.kayys.andalus.health.api.HealthObservation adapt(HealthStatus status) {
@@ -103,6 +104,7 @@ class LegacyHealthObservationAdapterTest {
                 REQUIRED,
                 new HealthResult(status, null, Map.of(), OBSERVED_AT.toEpochMilli()),
                 Duration.ofSeconds(45),
+                message -> message,
                 ignored -> Map.of());
     }
 }
