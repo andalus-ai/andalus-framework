@@ -4,8 +4,9 @@ package tech.kayys.andalus.health.api;
  * State reported by an individual component probe.
  *
  * <p>This is an observation vocabulary, not an aggregate service-health
- * status. In particular, it intentionally does not reuse the legacy
- * {@code HealthStatus} values.</p>
+ * status. {@link #DEGRADED} preserves partial-service semantics from legacy
+ * health results; the readiness evaluator treats it as non-UP and therefore
+ * not ready for required components.</p>
  */
 public enum HealthObservationStatus {
     UP,
