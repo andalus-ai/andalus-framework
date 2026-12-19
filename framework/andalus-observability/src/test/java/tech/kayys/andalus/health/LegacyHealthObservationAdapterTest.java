@@ -43,7 +43,7 @@ class LegacyHealthObservationAdapterTest {
         assertEquals(REQUIRED.id(), observation.componentId());
         assertEquals(OBSERVED_AT, observation.observedAt());
         assertEquals(OBSERVED_AT.plusSeconds(45), observation.expiresAt());
-        assertEquals("sanitized:", observation.message());
+        assertEquals("", observation.message());
     }
 
     @Test
