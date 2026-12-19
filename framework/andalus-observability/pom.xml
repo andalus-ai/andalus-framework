@@ -19,6 +19,12 @@
     </description>
 
     <dependencies>
+        <!-- Portable health contracts; legacy health adapters depend inward. -->
+        <dependency>
+            <groupId>tech.kayys.andalus</groupId>
+            <artifactId>andalus-health-api</artifactId>
+            <version>${project.version}</version>
+        </dependency>
         <!-- Parent provides common dependencies -->
         <dependency>
             <groupId>tech.kayys.andalus</groupId>
