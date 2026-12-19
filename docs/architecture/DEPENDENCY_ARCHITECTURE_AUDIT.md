@@ -171,3 +171,24 @@ The Framework build is a nested Maven reactor: the repository root `andalus-fram
 The inspected `.github/workflows/ci.yml` builds/verifies the full Maven reactor, while `.github/workflows/publish.yml` packages and deploys the full reactor to GitHub Packages. The release workflow uses Maven version updates across the reactor. No separate artifact allowlist was found in these workflows. Thus reactor inclusion is mechanically straightforward, but it makes the new artifact part of the published Framework release set and requires normal API/version/release review.
 
 This is a static POM/workflow inspection. The effective POM and resolved dependency tree have not been generated in this audit; no Maven command was run. Confirm those in CI or a clean checkout before implementation. In particular, ensure the proposed health API POM has no accidental inherited compile dependencies and that the compatibility artifact's dependency direction is acyclic.
+### Health API module implementation (2026-12-19)
+
+The candidate review was expanded beyond `extension`, `core`, `common` and `util` to existing API/SPI modules:
+
+| Candidate | Observed compile dependencies / ownership | Decision |
+|---|---|---|
+| `andalus-security-api` | Minimal compile surface; security contracts | Wrong semantic owner |
+| `andalus-communication-api` | Minimal compile surface; communication contracts | Wrong semantic owner |
+| `andalus-inference-api` | Minimal compile surface; inference contracts | Wrong semantic owner |
+| `andalus-runtime-spi` | Depends on core, agent, tool and provider | Too high in dependency graph |
+| `andalus-execution-api` | Depends on communication and security APIs | Execution-specific, not cross-cutting health |
+| `andalus-state-api` | Depends on SPI, extension and execution APIs | Too high in dependency graph |
+| `andalus-agent-network-api` | Depends on communication and security APIs | Wrong semantic owner and dependency direction |
+| `andalus-error-spi` | Exposes Jakarta REST API | Transport-coupled |
+| `andalus-schemas` / `andalus-schema-core` | Jackson and/or schema/DI dependencies | Serialization/schema concerns, not health contracts |
+
+This review supports a dedicated health artifact rather than adding operational health contracts to an unrelated API. The new `framework/andalus-health-api` module is included in `framework/pom.xml`. Its production POM has no dependencies; JUnit is test scope only. Public production signatures use JDK types only. The existing `tech.kayys.andalus.health` classes remain untouched.
+
+The new package `tech.kayys.andalus.health.api` defines stable namespaced component IDs, independent activation and aggregation policy, component observation states, immutable time-bounded observations with string-only details, and a synchronous probe SPI. No aggregation engine, registry, CDI discovery or Quarkus adapter is included in this first increment.
+
+Static POM inspection confirms no declared production dependencies in the new module. No Maven effective POM or resolved dependency tree was generated in this environment; verify this in CI. The module participates in the full Framework reactor and GitHub Packages publication pipeline, so it is a published artifact/API addition and should receive normal versioning and release review.
