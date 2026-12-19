@@ -1,6 +1,6 @@
 # ADR-0005: Health contract boundary
 
-- **Status:** Accepted; initial portable API and deterministic readiness evaluator implemented additively. Runtime compatibility adapters remain pending.
+- **Status:** Accepted; initial portable API and deterministic readiness evaluator implemented additively. The Framework legacy-result adapter is implemented; Runtime/MicroProfile adapters remain pending.
 - **Date:** 2026-12-19
 - **Scope:** Andalus Framework health contracts and observability dependency boundary.
 
@@ -106,3 +106,25 @@ Aggregation semantics are deliberately fail-closed and deterministic:
 HealthReadinessReport exposes aggregate READY/NOT_READY and a per-component explanation. HealthEvaluationState describes observation/evaluation state while blocksReadiness independently communicates policy impact; this prevents optional unhealthy observations from being mistaken for aggregate failures.
 
 The API-surface inventory now lists andalus-health-api as a candidate public API module. Candidate classification is intentional: public compatibility/release policy and downstream Runtime adapter conformance remain open. The full Framework CI build is currently blocked before Maven by AQLI's unresolved com.google.ai.edge.litertlm:litertlm-jvm:0.20.2 dependency; the targeted health contract check passed, but the complete reactor has not yet been validated.
+
+
+## Legacy result compatibility adapter (2026-12-19)
+
+The first additive bridge is implemented in `andalus-observability` as `LegacyHealthObservationAdapter`. The observability artifact now depends inward on `andalus-health-api`; the portable API has no dependency on the legacy artifact, so the dependency direction remains acyclic.
+
+The mapping is explicit and loss-aware:
+
+| Legacy `HealthStatus` | Portable `HealthObservationStatus` |
+| --- | --- |
+| `HEALTHY` | `UP` |
+| `DEGRADED` | `DEGRADED` |
+| `UNHEALTHY` | `DOWN` |
+| `UNKNOWN` | `UNKNOWN` |
+
+`DEGRADED` is not collapsed into `UP` or `DOWN`; the readiness evaluator treats every required status other than `UP` as not ready. The legacy enum and `HealthResult` record remain unchanged.
+
+The adapter requires the caller to provide a `HealthComponentDescriptor` (stable ID, activation and aggregation policy), a positive maximum age, a message sanitizer and a details sanitizer. It does not derive identity from `HealthCheck.name()`, infer activation from `isEnabled()`, choose required/optional policy, or stringify arbitrary `Map<String,Object>` values. The details sanitizer receives an unmodifiable top-level view and must return a redacted, string-only map; the message sanitizer is mandatory as well. A null message is normalized to an empty string before sanitization. Legacy epoch-millisecond timestamps become `Instant`; expiry is derived from the caller's maximum age.
+
+The host remains responsible for reconciling `HealthCheck.isEnabled()` with descriptor activation and for choosing aggregation policy. This separation avoids turning a legacy convenience method into a new stable identity or policy contract.
+
+Tests cover all four status mappings, explicit descriptor identity, freshness derivation, message/details sanitization, arbitrary object filtering, and the required-DEGRADED-not-ready behavior. The complete reactor and downstream Runtime remain subject to CI validation.
