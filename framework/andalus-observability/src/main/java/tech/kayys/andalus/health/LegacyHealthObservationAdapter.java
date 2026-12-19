@@ -17,7 +17,7 @@ import tech.kayys.andalus.health.api.HealthObservationStatus;
  * portable health observation contract.
  *
  * <p>The caller supplies the stable component descriptor, observation
- * freshness window and a diagnostic-details sanitizer. This adapter never
+ * freshness window, a message sanitizer and a diagnostic-details sanitizer. This adapter never
  * derives identity from a legacy check name, silently stringifies arbitrary
  * objects, or decides whether the component is enabled/required.</p>
  *
@@ -38,7 +38,8 @@ public final class LegacyHealthObservationAdapter {
      * @param result legacy result
      * @param maxAge maximum age for which this observation remains fresh;
      *               must be positive
-     * @param detailsSanitizer caller-owned allowlist/redaction transformation
+     * @param messageSanitizer caller-owned redaction transformation for the legacy message
+     * @param detailsSanitizer caller-owned allowlist/redaction transformation for details
      * @return portable immutable observation
      * @throws IllegalArgumentException if required legacy fields are absent,
      *         the freshness window is invalid, or sanitized details are invalid
@@ -47,10 +48,12 @@ public final class LegacyHealthObservationAdapter {
             HealthComponentDescriptor descriptor,
             HealthResult result,
             Duration maxAge,
+            Function<String, String> messageSanitizer,
             Function<Map<String, Object>, Map<String, String>> detailsSanitizer) {
         Objects.requireNonNull(descriptor, "descriptor");
         Objects.requireNonNull(result, "result");
         Objects.requireNonNull(maxAge, "maxAge");
+        Objects.requireNonNull(messageSanitizer, "messageSanitizer");
         Objects.requireNonNull(detailsSanitizer, "detailsSanitizer");
 
         if (maxAge.isZero() || maxAge.isNegative()) {
@@ -67,6 +70,11 @@ public final class LegacyHealthObservationAdapter {
         Instant expiresAt = observedAt.plus(maxAge);
         Map<String, Object> legacyDetails = Collections.unmodifiableMap(
                 new LinkedHashMap<>(result.details()));
+        String legacyMessage = result.message() == null ? "" : result.message();
+        String sanitizedMessage = messageSanitizer.apply(legacyMessage);
+        if (sanitizedMessage == null) {
+            throw new IllegalArgumentException("messageSanitizer must not return null");
+        }
         Map<String, String> sanitizedDetails = detailsSanitizer.apply(legacyDetails);
         if (sanitizedDetails == null) {
             throw new IllegalArgumentException("detailsSanitizer must not return null");
@@ -77,7 +85,7 @@ public final class LegacyHealthObservationAdapter {
                 mapStatus(result.status()),
                 observedAt,
                 expiresAt,
-                result.message() == null ? "" : result.message(),
+                sanitizedMessage,
                 sanitizedDetails);
     }
 
