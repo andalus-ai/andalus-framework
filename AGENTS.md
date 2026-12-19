@@ -267,3 +267,14 @@ The cross-project overlap register is [CROSS_PROJECT_CAPABILITY_CONSOLIDATION.md
 - Before choosing a destination for a portable health API, verify the full dependency graph and public API surface of `andalus-extension`, `andalus-core` and `andalus-spi`. `andalus-core` currently depends on `andalus-spi`, whose public signatures expose Mutiny; do not describe it as JDK-only.
 - `andalus-health-api` is the portable health contract artifact. Keep it free of compile/runtime dependencies; only JDK types belong in its public signatures. Do not move legacy classes into it or add Quarkus/CDI/MicroProfile/Mutiny/metrics/tracing dependencies.
 - Preserve existing health type source/binary compatibility with adapters and a deprecation window. Do not repurpose `name()` or `isEnabled()` as stable component ID or aggregation policy.
+
+
+### Health readiness evaluator guardrails
+
+- Use `andalus-health-api` for portable health identity, observation and readiness evaluation; do not create a second health registry or move the legacy `tech.kayys.andalus.health` types.
+- Keep `HealthReadinessEvaluator` pure and deterministic: callers supply descriptors, latest observations and one evaluation instant. Do not add clocks, probing, scheduling, I/O, persistence, CDI or transport dependencies.
+- Only enabled REQUIRED components gate readiness. Missing, stale, future-dated and non-UP required observations fail closed; unknown activation on a required component also blocks.
+- OPTIONAL and DIAGNOSTIC_ONLY components remain visible but non-blocking. DISABLED activation or policy is excluded. Do not collapse these policy states into probe status.
+- Reject duplicate descriptor IDs, duplicate observation IDs and observations for undeclared components; never silently choose one or count duplicate observations.
+- Keep per-component evaluation state separate from its `blocksReadiness` decision so optional unhealthy observations remain visible without making the aggregate not-ready.
+- Preserve the JDK-only production dependency boundary and keep all public API additions in `docs/governance/api-surface-inventory.json` as candidate until compatibility/release policy is approved.
