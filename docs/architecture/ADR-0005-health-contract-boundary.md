@@ -1,0 +1,46 @@
+# ADR-0005: Health contract boundary
+
+- **Status:** Accepted for audit direction; module placement and implementation pending consumer/API inventory.
+- **Date:** 2026-12-19
+- **Scope:** Andalus Framework health contracts and observability dependency boundary.
+
+## Context
+
+Framework already defines `HealthCheck`, `HealthRegistry`, `HealthResult`, `HealthStatus`, `ReadinessCheck` and `LivenessCheck` in `andalus-observability`. These are the canonical existing health surface and should be evolved rather than duplicated.
+
+The source package is comparatively plain Java, but the artifact is not a portable contract dependency. Its POM directly depends on `andalus-engine`, `andalus-core`, `andalus-extension`, `andalus-configuration`, `andalus-resilience`, Quarkus Arc, CDI API, MicroProfile Config, Mutiny, Micrometer, OpenTelemetry and SLF4J. Removing Quarkus Arc alone is not sufficient: `DefaultProvenanceStore` uses Quarkus `@DefaultBean` and CDI `@ApplicationScoped`; `AdapterRoutingMetricsCollector` uses CDI, MicroProfile Config and Micrometer.
+
+The health interfaces and value types themselves do not expose Quarkus or MicroProfile types. The only declared Framework artifact consumer found is `andalus-observability-otel`, whose inspected source uses observability for OTel integration and has no observed health-package usage. No Runtime repository references to the artifact or health package were found by repository-scoped search. These findings do not prove absence of unpublished or external consumers.
+
+## Decision
+
+1. Reuse and evolve the existing health package. Do not introduce a parallel registry or duplicate health API.
+2. Do not remove Quarkus Arc from `andalus-observability` in isolation and do not move the entire observability module.
+3. Keep current health types in place for compatibility while defining a narrow portable contract boundary.
+4. The destination for that portable contract is deliberately undecided until the complete public API, imports, consumers, service discovery, serialization and release compatibility map is complete.
+5. Prefer an existing low-level artifact if it is semantically suitable and acyclic. `andalus-extension` is dependency-light but its semantic ownership must be reviewed. `andalus-core` depends on `andalus-spi`, which exposes Mutiny types in public signatures, so it must not be described as a JDK-only boundary. A dedicated health API artifact is justified only if existing modules are unsuitable.
+6. Keep concrete host/process probes and CDI/Quarkus/MicroProfile wiring in implementation/adapter layers. The portable contract must not expose Quarkus, CDI, MicroProfile Health, Mutiny, Micrometer or OpenTelemetry types.
+7. Preserve existing `HealthCheck.name()`, `isEnabled()`, `HealthResult` constructor/accessors and current enum values; add new identity, capability activation/policy, unavailable/not-applicable and freshness semantics additively with explicit compatibility adapters.
+
+## Consequences
+
+- The current `andalus-observability` artifact remains dependency-heavy until a coordinated split is designed and validated.
+- Runtime integration must consume a portable contract and adapt existing MicroProfile Health checks without a second registry.
+- API compatibility and external consumer uncertainty must be resolved before moving packages or artifacts.
+- The existing dependency audit's DEP-03 and DEP-04 findings remain open; this ADR narrows the health-specific remediation rather than closing those broader issues.
+
+## Implementation gates
+
+1. Inventory all public health package types, imports, constructors, serialized representations, reflection/service-loader/CDI registrations and source/binary consumers across Framework and Runtime.
+2. Inspect all dependencies and source/API surfaces of candidate lower-level modules, including `andalus-extension`, `andalus-core` and `andalus-spi`; verify the resolved dependency graph, not just direct POM declarations.
+3. Identify external artifact consumers and compatibility obligations where repository/package metadata permits; do not treat code search as proof of zero consumers.
+4. Design additive stable component ID, activation, aggregation policy, observation state and freshness types. Keep `name()` and `isEnabled()` semantics intact.
+5. Separate Quarkus/CDI implementation classes from portable contracts only after mapping all current consumers and tests.
+6. Add contract conformance and compatibility tests, then validate both the Framework reactor and the Andalus Runtime adapter against pinned revisions.
+
+## Non-goals
+
+- No new health registry implementation in this ADR.
+- No replacement of MicroProfile Health or raw Quarkus health endpoints.
+- No immediate Quarkus dependency removal or broad observability module refactor.
+- No assertion that external consumers do not exist.
