@@ -114,3 +114,25 @@ R1 has completed a source-level review of the existing checkpoint, lifecycle, mo
 - Current model/tool registries resolve live deployments and tools; they do not establish immutable historical provider/tool revisions or side-effect idempotency.
 - A host-owned revision-aware agent-definition resolver and provider configuration revision source are required. These are not Framework database responsibilities.
 - Framework source/API changes are not approved by R1. Reopen a contract change only when Runtime implementation evidence identifies a portable, multi-consumer gap that cannot be addressed with the existing envelope and Runtime adapters.
+
+
+## 11. Health contract boundary audit and disposition (2026-12-19)
+
+The existing health package in `andalus-observability` is the canonical starting point, but the artifact itself is not a portable health-contract module. Its POM pulls in `andalus-engine`, `andalus-core`, `andalus-extension`, `andalus-configuration`, `andalus-resilience`, Quarkus Arc, CDI, MicroProfile Config, Mutiny, Micrometer and OpenTelemetry. The health interfaces and value types do not need most of those dependencies; other classes in the same artifact do.
+
+### Confirmed source evidence
+
+- `DefaultProvenanceStore` uses Quarkus `@DefaultBean`, CDI `@ApplicationScoped` and Mutiny `Uni`.
+- `AdapterRoutingMetricsCollector` uses Micrometer, CDI injection and MicroProfile Config.
+- `HealthCheck`, `HealthRegistry`, `HealthResult`, `HealthStatus`, `ReadinessCheck` and `LivenessCheck` themselves do not expose Quarkus or MicroProfile types. `HealthRegistry` has no implementation or in-repository consumer in the inspected tree.
+- `andalus-observability-otel` is the only declared Framework artifact consumer found. Its POM uses observability for OTel integration; no health package usage was found in its inspected source.
+- Runtime repository code search found no references to the observability artifact or health package. This does not establish that no external or unpublished consumers exist.
+- `andalus-extension` is dependency-light. `andalus-core` depends on `andalus-spi`, and `andalus-spi` exposes Mutiny types in public signatures, so `andalus-core` is not a JDK-only contract boundary.
+
+### Decision
+
+Do not remove Quarkus Arc from `andalus-observability` in isolation; doing so would break the existing CDI default provenance implementation. Do not move the entire observability module. Keep current health types in place for compatibility and treat the health package as the canonical API to evolve additively. A narrow health-contract extraction is a candidate, but the destination is not yet selected: first complete the full public API/import, consumer, service-discovery, serialization and release compatibility map. Prefer an existing low-level artifact if it is semantically suitable and acyclic; introduce a dedicated artifact only if evidence shows no existing module is appropriate.
+
+The extracted/portable contract must not expose Quarkus, CDI, MicroProfile Health, Mutiny, Micrometer or OpenTelemetry types. Existing HealthCheck.name()/isEnabled() and HealthResult constructor/accessors remain compatibility-sensitive; add stable identity, activation, aggregation policy and freshness without silently changing their meanings. Concrete probes and CDI/Quarkus wiring remain in implementation/adapter layers.
+
+See [ADR-0005 — Health contract boundary](ADR-0005-health-contract-boundary.md). This is a boundary decision and evidence record, not approval to create a new module or remove dependencies yet.
