@@ -50,6 +50,6 @@ public record HealthObservation(
      */
     public boolean isFreshAt(Instant instant) {
         Objects.requireNonNull(instant, "instant");
-        return !instant.isAfter(expiresAt);
+        return !instant.isBefore(observedAt) && !instant.isAfter(expiresAt);
     }
 }
