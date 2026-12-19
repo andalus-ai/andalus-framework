@@ -29,6 +29,13 @@ public interface PluginLifecycleObserver {
     default void beforeStopping(List<Plugin> dependentFirst) throws Exception {
     }
 
+    /**
+     * Called after the delegate has successfully stopped or unloaded the supplied
+     * plugins. Hosts may release retained handles only for plugins in this list.
+     */
+    default void afterStopped(List<Plugin> stopped) throws Exception {
+    }
+
     static PluginLifecycleObserver noop() {
         return new PluginLifecycleObserver() {
         };
