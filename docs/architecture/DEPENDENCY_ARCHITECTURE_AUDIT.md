@@ -103,3 +103,32 @@ This is not yet a complete reference map. The checkpoint interfaces' full implem
 ## Validation limitations
 
 This is a static audit based on POM and source search results. It does not prove a clean Maven build, complete transitive dependency graph, all source references, runtime recovery behavior, binary compatibility, or the exact packaging failure mode. No public Java API was changed as part of this audit.
+
+## Focused health contract boundary audit (2026-12-19)
+
+The health package is source-level plain Java, but its current artifact is not a portable health-contract dependency. `andalus-observability/pom.xml` directly depends on `andalus-extension`, `andalus-configuration`, `andalus-resilience`, `andalus-core`, `andalus-engine`, Micrometer, OpenTelemetry, CDI API, MicroProfile Config, Mutiny, Quarkus Arc and SLF4J. This confirms the existing DEP-03/DEP-04 concern and adds an important distinction: removing Quarkus Arc alone would not make the artifact neutral.
+
+### Source-level coupling
+
+- `DefaultProvenanceStore` imports Quarkus `@DefaultBean`, CDI `@ApplicationScoped` and Mutiny `Uni`; removing Quarkus Arc from the current module without relocating/replacing this default bean breaks compilation or its intended CDI behavior.
+- `AdapterRoutingMetricsCollector` uses Micrometer `MeterRegistry`/`Counter`, CDI `@ApplicationScoped`/`@Inject` and MicroProfile `@ConfigProperty`.
+- The health contract types themselves do not expose Quarkus or MicroProfile types. `HealthCheck` and `HealthRegistry` currently contain stale/unused imports; `HealthResult` is a simple record but uses an unbounded `Map<String,Object>` and free-form message.
+- `ExtensionHealthCheck` is coupled to Framework `Extension`; the other built-in checks are process/host probes. Keep these concrete probes out of a minimal portable contract if they introduce dependencies or inappropriate deployment assumptions.
+
+### Consumer evidence
+
+- The only declared Framework artifact dependency on `andalus-observability` found by POM search is `andalus-observability-otel`.
+- The inspected `andalus-observability-otel` POM depends on observability for telemetry/tracing integration; its source inventory does not show use of `tech.kayys.andalus.health`.
+- Repository-scoped code search found no `andalus-observability` artifact or `tech.kayys.andalus.health` reference in the `andalus-ai/andalus` Runtime repository. This is search evidence, not proof about unpublished external consumers or consumers outside the searched repository.
+- The health package contains no `HealthRegistry` implementation and no in-repository consumers of the registry were found.
+
+### Candidate destination review
+
+- `andalus-extension` has a minimal POM and is a plausible low-level dependency candidate, but its semantic scope and API governance need review before adding service-health contracts.
+- `andalus-core` depends on `andalus-extension` and `andalus-spi`; `andalus-spi` directly exposes Mutiny `Uni`/`Multi` in public signatures. Therefore `andalus-core` is not a JDK-only API boundary and should not be described as one.
+- `andalus-observability` itself is too dependency-heavy to serve as a minimal portable health API artifact without a broader split.
+- No evidence yet proves that an existing module is the right semantic owner. A small dedicated health API artifact is a candidate only if the full source/API and consumer map rules out `andalus-extension` or another existing low-level contract artifact.
+
+### Disposition
+
+Do not remove Quarkus Arc from `andalus-observability` in isolation. Do not move the entire observability package. Preserve the existing health types in place for compatibility while defining an additive portable contract boundary and Runtime adapter. Select the destination only after mapping all imports, public signatures, downstream artifact consumers, service discovery, serialization and release constraints. Keep telemetry implementations and CDI/Quarkus wiring in the observability/integration layer. See ADR-0005.
