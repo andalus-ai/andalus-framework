@@ -132,3 +132,34 @@ The health package is source-level plain Java, but its current artifact is not a
 ### Disposition
 
 Do not remove Quarkus Arc from `andalus-observability` in isolation. Do not move the entire observability package. Preserve the existing health types in place for compatibility while defining an additive portable contract boundary and Runtime adapter. Select the destination only after mapping all imports, public signatures, downstream artifact consumers, service discovery, serialization and release constraints. Keep telemetry implementations and CDI/Quarkus wiring in the observability/integration layer. See ADR-0005.
+
+### Health API surface and compatibility inventory (2026-12-19)
+
+The complete source inventory under `tech.kayys.andalus.health` contains these public types:
+
+| Type | Current public surface | Notes |
+|---|---|---|
+| `HealthCheck` | `name()`, `check() throws Exception`, default `isEnabled()` | Contract has no stable identity or activation/aggregation distinction. |
+| `HealthRegistry` | register/unregister by name; check one/all; timeout; `isHealthy()`/`isReady()` | Interface only; no implementation found in the Framework tree. |
+| `HealthResult` | record: `status`, `message`, `details`, `timestamp`; static healthy/degraded/unhealthy/unknown factories | Preserve canonical record constructor and accessors; map is shallow/unbounded and message is free-form. |
+| `HealthStatus` | `HEALTHY`, `DEGRADED`, `UNHEALTHY`, `UNKNOWN` | Preserve existing constants and ordinals; new semantics must not silently repurpose them. |
+| `ReadinessCheck`, `LivenessCheck` | marker interfaces extending `HealthCheck` | Currently add no methods or policy. |
+| `ConnectionHealthCheck`, `DiskSpaceHealthCheck`, `MemoryHealthCheck`, `ExtensionHealthCheck` | public concrete probes with public constructors | These are implementations, not portable contract types. Connection identity is derived from URL; extension probe is coupled to Framework `Extension` and currently always returns healthy. |
+
+All six interfaces/value types and four built-in probes are in one package under `andalus-observability`. The contract source files contain stale imports, but cleanup is intentionally not bundled into a boundary change.
+
+### In-repository reference map
+
+Repository-scoped searches on the current default branch found no references to `tech.kayys.andalus.health` outside the package's own source files, and no external Framework-module use of `HealthRegistry`. The four built-in checks are the only discovered `HealthCheck` implementations in this repository. The Runtime repository search also returned no package references. Treat this as bounded repository search evidence, not a statement that no downstream Maven consumers exist.
+
+The Framework has a separate capability-provider health model under `andalus-spi` (`CapabilityHealth`, `CapabilityHealthChecker`, `CapabilityProviderStatus`) used by `andalus-plugin`. It is scoped to capability-provider routing/availability and is not a replacement for process/service health. Do not merge these concepts or rename either API as part of this work.
+
+### Candidate module comparison
+
+- `andalus-extension` is dependency-light but models extension/resource/descriptor primitives. Adding operational health contracts there would broaden its domain beyond its current extension model.
+- `andalus-common` depends on both `andalus-extension` and `andalus-core`; it is not a lower-level dependency boundary.
+- `andalus-core` depends on `andalus-spi`, whose public API directly exposes Mutiny `Uni`/`Multi`; it is not a minimal neutral Java contract.
+- `andalus-util` is dependency-light but is a generic utility module, not an appropriate owner for a stable service-health API.
+- `andalus-observability` has the right broad domain but an unsuitable dependency surface for a minimal API consumer.
+ 
+**Provisional recommendation:** reserve a dedicated, dependency-minimal health contract artifact (for example, `andalus-health-api`) rather than placing the contract in `extension`, `common`, `core` or `util`. This is a design recommendation, not authorization to create the module yet. Before implementation, verify root and nested reactor wiring, publication coordinates/version policy, package compatibility strategy, and the actual resolved dependency graph. Keep existing FQNs and types as compatibility facades/adapters during a planned migration; do not move classes in-place based only on the absence of in-repository references.
