@@ -16,6 +16,7 @@ import tech.kayys.andalus.health.api.HealthActivation;
 import tech.kayys.andalus.health.api.HealthAggregationPolicy;
 import tech.kayys.andalus.health.api.HealthComponentDescriptor;
 import tech.kayys.andalus.health.api.HealthComponentId;
+import tech.kayys.andalus.health.api.HealthObservation;
 import tech.kayys.andalus.health.api.HealthObservationStatus;
 import tech.kayys.andalus.health.api.HealthReadinessEvaluator;
 import tech.kayys.andalus.health.api.HealthReadinessStatus;
