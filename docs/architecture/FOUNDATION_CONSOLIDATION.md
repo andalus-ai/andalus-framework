@@ -136,3 +136,10 @@ Do not remove Quarkus Arc from `andalus-observability` in isolation; doing so wo
 The extracted/portable contract must not expose Quarkus, CDI, MicroProfile Health, Mutiny, Micrometer or OpenTelemetry types. Existing HealthCheck.name()/isEnabled() and HealthResult constructor/accessors remain compatibility-sensitive; add stable identity, activation, aggregation policy and freshness without silently changing their meanings. Concrete probes and CDI/Quarkus wiring remain in implementation/adapter layers.
 
 See [ADR-0005 — Health contract boundary](ADR-0005-health-contract-boundary.md). This is a boundary decision and evidence record, not approval to create a new module or remove dependencies yet.
+### Health contract extraction — initial implementation
+
+A dedicated `andalus-health-api` artifact has now been added to the nested Framework reactor after reviewing the other low-dependency API candidates. Existing security, communication and inference APIs have the wrong semantic ownership; runtime/execution/state SPIs sit too high in the dependency graph or depend on broader contracts. The new module keeps its production surface JDK-only and does not pull in Quarkus, CDI, MicroProfile, Mutiny, metrics or tracing.
+
+The new `tech.kayys.andalus.health.api` package introduces stable namespaced IDs, separate activation and aggregation policy, component observation states, immutable time-bounded observations and a synchronous probe SPI. The existing `tech.kayys.andalus.health` package remains unchanged as the compatibility surface. No duplicate registry, aggregator, MicroProfile endpoint or runtime adapter is introduced in this increment.
+
+The POM has no production dependencies by static inspection; resolved dependency and build validation remain pending CI. See [ADR-0005 — Health contract boundary](ADR-0005-health-contract-boundary.md).
