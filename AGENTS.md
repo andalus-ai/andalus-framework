@@ -278,3 +278,14 @@ The cross-project overlap register is [CROSS_PROJECT_CAPABILITY_CONSOLIDATION.md
 - Reject duplicate descriptor IDs, duplicate observation IDs and observations for undeclared components; never silently choose one or count duplicate observations.
 - Keep per-component evaluation state separate from its `blocksReadiness` decision so optional unhealthy observations remain visible without making the aggregate not-ready.
 - Preserve the JDK-only production dependency boundary and keep all public API additions in `docs/governance/api-surface-inventory.json` as candidate until compatibility/release policy is approved.
+
+
+### Legacy health compatibility adapter guardrails
+
+- Keep `LegacyHealthObservationAdapter` in `andalus-observability`; dependency direction is legacy/adapter artifact to `andalus-health-api`, never the reverse.
+- Preserve the legacy `HealthCheck`, `HealthResult` and `HealthStatus` source/binary surface. Do not change `HealthCheck.name()`, `isEnabled()`, legacy status constants, record components or factory semantics as part of adapter work.
+- Require a host-supplied `HealthComponentDescriptor`; never derive stable IDs from check names, URLs, class names or implementation details.
+- Preserve `DEGRADED` as `HealthObservationStatus.DEGRADED`. Do not map it to `UP` or `DOWN`; required non-UP observations must continue to fail readiness.
+- Require explicit positive freshness and sanitizers for both legacy messages and arbitrary object-valued details. Never stringify arbitrary detail values by default or forward raw legacy diagnostics to endpoints/telemetry.
+- Do not infer descriptor activation or aggregation policy from `HealthCheck.isEnabled()`; host integration must reconcile legacy enablement with host-owned activation policy explicitly.
+- Add tests for each status mapping, timestamp/freshness behavior, sanitization, null/invalid legacy values and readiness semantics. Update ADR-0005 and the API-surface inventory for public adapter changes.
