@@ -62,10 +62,13 @@ public final class PluginInferenceProviderResolver {
         for (InferenceProvider provider : providers) {
             String providerId = resolveProviderId(provider);
             InferenceProvider existing = identities.putIfAbsent(providerId, provider);
-            if (existing != null && existing != provider) {
-                throw new IllegalStateException(
-                        "Plugin '" + pluginId + "' contains multiple inference providers with logical ID '"
-                                + providerId + "'");
+            if (existing != null) {
+                if (existing != provider) {
+                    throw new IllegalStateException(
+                            "Plugin '" + pluginId + "' contains multiple inference providers with logical ID '"
+                                    + providerId + "'");
+                }
+                continue;
             }
             resolved.add(new OwnedProvider(pluginId, providerId, provider,
                     new AndalusInferenceProviderAdapter(providerId, provider)));
