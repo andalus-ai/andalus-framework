@@ -97,7 +97,7 @@ class AndalusInferenceRuntimeProducerTest {
         InferenceProvider global = provider("global-provider", "global-model");
         when(global.generateAsync(any())).thenReturn(CompletableFuture.completedFuture(
                 new CompletionResult("id", "global-model",
-                        List.of(Choice.of(Message.assistant("{\\"ok\\":true}"))),
+                        List.of(Choice.of(Message.assistant("ok"))),
                         null, Map.of(), 1)));
 
         Plugin plugin = mock(Plugin.class);
