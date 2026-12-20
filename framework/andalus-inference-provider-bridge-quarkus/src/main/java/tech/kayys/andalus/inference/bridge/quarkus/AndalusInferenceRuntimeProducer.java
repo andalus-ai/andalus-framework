@@ -3,6 +3,7 @@ package tech.kayys.andalus.inference.bridge.quarkus;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Instance;
 import jakarta.enterprise.inject.Produces;
+import jakarta.enterprise.inject.Typed;
 import jakarta.inject.Inject;
 import tech.kayys.andalus.harness.inference.DefaultInferenceRuntime;
 import tech.kayys.andalus.harness.inference.InferenceProviderAdapter;
@@ -41,8 +42,16 @@ public class AndalusInferenceRuntimeProducer {
 
     @Produces
     @ApplicationScoped
-    public InferenceRuntime inferenceRuntime(Instance<InferenceProvider> providers) {
+    @Typed(DefaultInferenceRuntime.class)
+    public DefaultInferenceRuntime defaultInferenceRuntime(Instance<InferenceProvider> providers) {
         return createRuntime(providers, resolvePluginRegistry());
+    }
+
+    @Produces
+    @ApplicationScoped
+    @Typed(InferenceRuntime.class)
+    public InferenceRuntime inferenceRuntime(DefaultInferenceRuntime runtime) {
+        return runtime;
     }
 
     private PluginRegistry resolvePluginRegistry() {
@@ -55,7 +64,7 @@ public class AndalusInferenceRuntimeProducer {
         return pluginRegistries.get();
     }
 
-    static InferenceRuntime createRuntime(Iterable<InferenceProvider> providers) {
+    static DefaultInferenceRuntime createRuntime(Iterable<InferenceProvider> providers) {
         return createRuntime(providers, null);
     }
 
