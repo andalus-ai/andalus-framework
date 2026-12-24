@@ -18,7 +18,7 @@
     <description>Pro/Enterprise A2UI protocol plugin and Wayang integration modules.</description>
 
     <modules>
-        <module>a2ui-core</module>
-        <module>a2ui-andalus</module>
+        <module>andalus-a2ui-core</module>
+        <module>andalus-a2ui</module>
     </modules>
 </project>
