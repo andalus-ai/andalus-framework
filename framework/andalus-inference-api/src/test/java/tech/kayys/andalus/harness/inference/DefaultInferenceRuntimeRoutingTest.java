@@ -73,6 +73,19 @@ class DefaultInferenceRuntimeRoutingTest {
     }
 
     @Test
+    void conditionalUnregisterDoesNotRemoveAReplacementAdapter() {
+        var runtime = new DefaultInferenceRuntime();
+        var original = provider("replaceable", "model-a");
+        var replacement = provider("replaceable", "model-b");
+        runtime.registerProvider(original);
+        assertTrue(runtime.unregisterProvider("replaceable", replacement).isEmpty());
+        assertSame(original, runtime.findProvider("replaceable").orElseThrow());
+
+        assertSame(original, runtime.unregisterProvider("replaceable", original).orElseThrow());
+        assertTrue(runtime.findProvider("replaceable").isEmpty());
+    }
+
+    @Test
     void pinnedExecutionDoesNotDependOnCatalogDiscovery() {
         var runtime = new DefaultInferenceRuntime(Set.of(provider("provider-a", "exact-model")));
         var result = runtime.execute(InferenceRequest.of(

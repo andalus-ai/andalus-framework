@@ -3,15 +3,20 @@ package tech.kayys.andalus.inference.bridge.quarkus;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Instance;
 import jakarta.enterprise.inject.Produces;
+import jakarta.enterprise.inject.Typed;
+import jakarta.inject.Inject;
 import tech.kayys.andalus.harness.inference.DefaultInferenceRuntime;
 import tech.kayys.andalus.harness.inference.InferenceProviderAdapter;
 import tech.kayys.andalus.harness.inference.InferenceRuntime;
 import tech.kayys.andalus.inference.InferenceProvider;
 import tech.kayys.andalus.inference.ModelInfo;
 import tech.kayys.andalus.inference.bridge.AndalusInferenceProviderAdapter;
+import tech.kayys.andalus.spi.plugin.Plugin;
+import tech.kayys.andalus.spi.plugin.PluginRegistry;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -20,17 +25,11 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
- * Quarkus composition root that exposes one inference runtime backed by
- * CDI-discovered legacy Andalus inference providers.
+ * Quarkus composition root for CDI inference providers.
  *
- * <p>Provider discovery is deterministic and optional: a provider whose local
- * model inventory cannot be read is isolated, while conflicting logical
- * provider identities or invalid model identity declarations fail startup.
- * This producer does not own plugin lifecycle or in-flight request draining.</p>
- *
- * <p>The provider identifier is resolved from each advertised model's
- * {@link ModelInfo#provider()} field. Missing or inconsistent identity is a
- * configuration error; this producer never guesses a vendor identifier.</p>
+ * <p>Provider instances declared by a registered plugin are excluded from
+ * global CDI composition. Their lifecycle belongs to the plugin runtime and
+ * they must be published only by its lifecycle observer.</p>
  */
 @ApplicationScoped
 public class AndalusInferenceRuntimeProducer {
@@ -38,17 +37,45 @@ public class AndalusInferenceRuntimeProducer {
     private static final Logger LOG =
             Logger.getLogger(AndalusInferenceRuntimeProducer.class.getName());
 
+    @Inject
+    Instance<PluginRegistry> pluginRegistries;
+
     @Produces
     @ApplicationScoped
-    public InferenceRuntime inferenceRuntime(Instance<InferenceProvider> providers) {
-        return createRuntime(providers);
+    @Typed(DefaultInferenceRuntime.class)
+    public DefaultInferenceRuntime defaultInferenceRuntime(Instance<InferenceProvider> providers) {
+        return createRuntime(providers, resolvePluginRegistry());
     }
 
-    static InferenceRuntime createRuntime(Iterable<InferenceProvider> providers) {
+    @Produces
+    @ApplicationScoped
+    @Typed(InferenceRuntime.class)
+    public InferenceRuntime inferenceRuntime(DefaultInferenceRuntime runtime) {
+        return runtime;
+    }
+
+    private PluginRegistry resolvePluginRegistry() {
+        if (pluginRegistries == null || pluginRegistries.isUnsatisfied()) {
+            return null;
+        }
+        if (pluginRegistries.isAmbiguous()) {
+            throw new IllegalStateException("Multiple PluginRegistry beans are available");
+        }
+        return pluginRegistries.get();
+    }
+
+    static DefaultInferenceRuntime createRuntime(Iterable<InferenceProvider> providers) {
+        return createRuntime(providers, null);
+    }
+
+    static InferenceRuntime createRuntime(
+            Iterable<InferenceProvider> providers,
+            PluginRegistry pluginRegistry) {
+        Set<InferenceProvider> pluginOwned = pluginOwnedProviders(pluginRegistry);
         List<InferenceProvider> discovered = new ArrayList<>();
         if (providers != null) {
             providers.forEach(provider -> {
-                if (provider != null) {
+                if (provider != null && !pluginOwned.contains(provider)) {
                     discovered.add(provider);
                 }
             });
@@ -63,8 +90,6 @@ public class AndalusInferenceRuntimeProducer {
             try {
                 advertisedModels = provider.listModels();
             } catch (RuntimeException unavailable) {
-                // Provider discovery is optional. Avoid leaking endpoint or credential
-                // details from provider exceptions into startup logs.
                 LOG.log(Level.WARNING, "Skipping inference provider {0}: model inventory unavailable ({1})",
                         new Object[] { provider.getClass().getName(), unavailable.getClass().getSimpleName() });
                 continue;
@@ -85,8 +110,34 @@ public class AndalusInferenceRuntimeProducer {
             adapters.add(new AndalusInferenceProviderAdapter(providerId, provider));
         }
 
-        // An empty adapter list is a supported minimal deployment.
         return new DefaultInferenceRuntime(List.copyOf(adapters));
+    }
+
+    private static Set<InferenceProvider> pluginOwnedProviders(PluginRegistry registry) {
+        Set<InferenceProvider> owned = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
+        if (registry == null) {
+            return owned;
+        }
+        try {
+            List<Plugin> plugins = registry.getPlugins();
+            if (plugins == null) {
+                throw new IllegalStateException("PluginRegistry returned a null plugin list");
+            }
+            for (Plugin plugin : plugins) {
+                if (plugin == null || plugin.extensions() == null) {
+                    continue;
+                }
+                for (var extension : plugin.extensions()) {
+                    if (extension instanceof InferenceProvider provider) {
+                        owned.add(provider);
+                    }
+                }
+            }
+            return owned;
+        } catch (Exception failure) {
+            throw new IllegalStateException(
+                    "Cannot establish plugin provider ownership; refusing global CDI composition", failure);
+        }
     }
 
     private static String resolveProviderId(InferenceProvider provider, Set<String> models) {

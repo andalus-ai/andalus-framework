@@ -256,3 +256,36 @@ See [ADR-0004 — Agent and workflow ownership](docs/architecture/ADR-0004-agent
 
 
 The cross-project overlap register is [CROSS_PROJECT_CAPABILITY_CONSOLIDATION.md](docs/architecture/CROSS_PROJECT_CAPABILITY_CONSOLIDATION.md). It identifies the existing `andalus-engine` and `andalus-workflow` graph/scheduler/workflow APIs as consolidation candidates. Do not add or remove workflow APIs until their consumers and migration paths are mapped.
+
+
+## Health contract boundary guardrails
+
+- Read `docs/architecture/ADR-0005-health-contract-boundary.md` before changing `tech.kayys.andalus.health` or the `andalus-observability` module dependency graph.
+- Reuse and evolve the existing `HealthCheck`, `HealthRegistry`, `HealthResult`, `HealthStatus`, `ReadinessCheck` and `LivenessCheck` surface; do not add a parallel health registry or duplicate health package.
+- Do not assume `andalus-observability` is a portable contract artifact. Its POM includes engine, Quarkus Arc, Mutiny, Micrometer, OpenTelemetry, CDI and MicroProfile Config dependencies; keep the health contract free of these types and dependencies.
+- Do not remove `quarkus-arc` from `andalus-observability` as a one-line cleanup: `DefaultProvenanceStore` uses `@ApplicationScoped` and `@DefaultBean`, and `AdapterRoutingMetricsCollector` uses CDI and MicroProfile Config. Separate adapter wiring only with a complete consumer and packaging map.
+- Before choosing a destination for a portable health API, verify the full dependency graph and public API surface of `andalus-extension`, `andalus-core` and `andalus-spi`. `andalus-core` currently depends on `andalus-spi`, whose public signatures expose Mutiny; do not describe it as JDK-only.
+- `andalus-health-api` is the portable health contract artifact. Keep it free of compile/runtime dependencies; only JDK types belong in its public signatures. Do not move legacy classes into it or add Quarkus/CDI/MicroProfile/Mutiny/metrics/tracing dependencies.
+- Preserve existing health type source/binary compatibility with adapters and a deprecation window. Do not repurpose `name()` or `isEnabled()` as stable component ID or aggregation policy.
+
+
+### Health readiness evaluator guardrails
+
+- Use `andalus-health-api` for portable health identity, observation and readiness evaluation; do not create a second health registry or move the legacy `tech.kayys.andalus.health` types.
+- Keep `HealthReadinessEvaluator` pure and deterministic: callers supply descriptors, latest observations and one evaluation instant. Do not add clocks, probing, scheduling, I/O, persistence, CDI or transport dependencies.
+- Only enabled REQUIRED components gate readiness. Missing, stale, future-dated and non-UP required observations fail closed; unknown activation on a required component also blocks.
+- OPTIONAL and DIAGNOSTIC_ONLY components remain visible but non-blocking. DISABLED activation or policy is excluded. Do not collapse these policy states into probe status.
+- Reject duplicate descriptor IDs, duplicate observation IDs and observations for undeclared components; never silently choose one or count duplicate observations.
+- Keep per-component evaluation state separate from its `blocksReadiness` decision so optional unhealthy observations remain visible without making the aggregate not-ready.
+- Preserve the JDK-only production dependency boundary and keep all public API additions in `docs/governance/api-surface-inventory.json` as candidate until compatibility/release policy is approved.
+
+
+### Legacy health compatibility adapter guardrails
+
+- Keep `LegacyHealthObservationAdapter` in `andalus-observability`; dependency direction is legacy/adapter artifact to `andalus-health-api`, never the reverse.
+- Preserve the legacy `HealthCheck`, `HealthResult` and `HealthStatus` source/binary surface. Do not change `HealthCheck.name()`, `isEnabled()`, legacy status constants, record components or factory semantics as part of adapter work.
+- Require a host-supplied `HealthComponentDescriptor`; never derive stable IDs from check names, URLs, class names or implementation details.
+- Preserve `DEGRADED` as `HealthObservationStatus.DEGRADED`. Do not map it to `UP` or `DOWN`; required non-UP observations must continue to fail readiness.
+- Require explicit positive freshness and sanitizers for both legacy messages and arbitrary object-valued details. Never stringify arbitrary detail values by default or forward raw legacy diagnostics to endpoints/telemetry.
+- Do not infer descriptor activation or aggregation policy from `HealthCheck.isEnabled()`; host integration must reconcile legacy enablement with host-owned activation policy explicitly.
+- Add tests for each status mapping, timestamp/freshness behavior, sanitization, null/invalid legacy values and readiness semantics. Update ADR-0005 and the API-surface inventory for public adapter changes.

@@ -68,6 +68,7 @@
         <module>andalus-knowledge</module>
         <module>andalus-memory</module>
         <module>andalus-messaging</module>
+        <module>andalus-health-api</module>
         <module>andalus-observability</module>
         <module>andalus-observability-otel</module>
         <module>andalus-orchestration</module>

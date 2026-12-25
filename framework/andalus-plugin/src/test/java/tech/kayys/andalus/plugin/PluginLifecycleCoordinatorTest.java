@@ -69,6 +69,31 @@ class PluginLifecycleCoordinatorTest {
     }
 
     @Test
+    void doesNotNotifyAfterStoppedWhenDelegateShutdownFails() throws Exception {
+        DefaultPluginRegistry plugins = new DefaultPluginRegistry();
+        Plugin plugin = pluginWithId("plugin.stop-failure-observer");
+        plugins.register(plugin);
+        List<String> events = new java.util.ArrayList<>();
+        PluginLifecycleCoordinator coordinator = new PluginLifecycleCoordinator(
+                new RecordingLifecycle() {
+                    @Override public void disablePlugin(String id) {
+                        throw new IllegalStateException("stop failed");
+                    }
+                },
+                plugins,
+                new PluginCapabilityRegistrar(new DefaultCapabilityRegistry()),
+                new PluginLifecycleObserver() {
+                    @Override public void afterStopped(List<Plugin> stopped) {
+                        events.add("after-stopped");
+                    }
+                });
+
+        coordinator.enablePlugin(plugin.id());
+        assertThrows(IllegalStateException.class, () -> coordinator.disablePlugin(plugin.id()));
+        assertTrue(events.isEmpty());
+    }
+
+    @Test
     void registrationFailureTriggersPluginStopRollback() throws Exception {
         DefaultPluginRegistry plugins = new DefaultPluginRegistry();
         Plugin plugin = new PluginJarCapabilityLifecycleIntegrationTest.SentimentAnalysisPlugin();
@@ -172,6 +197,9 @@ class PluginLifecycleCoordinatorTest {
             @Override public void beforeStopping(List<Plugin> stopping) {
                 events.add("before-stop:" + stopping.getFirst().id());
             }
+            @Override public void afterStopped(List<Plugin> stopped) {
+                events.add("after-stop:" + stopped.getFirst().id());
+            }
         };
         PluginLifecycleCoordinator coordinator = new PluginLifecycleCoordinator(
                 lifecycle, plugins, new PluginCapabilityRegistrar(new DefaultCapabilityRegistry()), observer);
@@ -180,7 +208,7 @@ class PluginLifecycleCoordinatorTest {
         coordinator.disablePlugin(plugin.id());
 
         assertEquals(List.of("after-start:" + plugin.id(),
-                "before-stop:" + plugin.id(), "delegate-stop"), events);
+                "before-stop:" + plugin.id(), "delegate-stop", "after-stop:" + plugin.id()), events);
     }
 
     @Test

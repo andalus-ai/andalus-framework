@@ -89,6 +89,25 @@ public class DefaultInferenceRuntime implements InferenceRuntime {
         return Optional.ofNullable(providers.remove(providerId));
     }
 
+    /**
+     * Removes a provider only when the currently registered adapter is the exact
+     * instance supplied by the caller. This prevents stale lifecycle callbacks
+     * from unregistering a replacement registered under the same logical ID.
+     *
+     * @param providerId exact provider identifier
+     * @param expectedAdapter adapter instance owned by the caller
+     * @return the removed adapter, or empty when the current registration differs
+     */
+    public Optional<InferenceProviderAdapter> unregisterProvider(
+            String providerId, InferenceProviderAdapter expectedAdapter) {
+        if (providerId == null || providerId.isBlank() || expectedAdapter == null) {
+            return Optional.empty();
+        }
+        return providers.remove(providerId, expectedAdapter)
+                ? Optional.of(expectedAdapter)
+                : Optional.empty();
+    }
+
     @Override
     public CompletionStage<InferenceResult> execute(InferenceRequest request) {
         if (request == null || request.plan() == null || request.input() == null) {
