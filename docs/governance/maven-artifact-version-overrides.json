@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "description": "Explicit child-project Maven versions that differ from the inherited Framework build version. Preserve each entry pending an explicit artifact publication and compatibility decision.",
+  "overrides": [
+    {
+      "path": "framework/andalus-command/pom.xml",
+      "artifactId": "andalus-command",
+      "version": "1.0.0-SNAPSHOT",
+      "reason": "Existing standalone snapshot override. No evidence establishes a coordinated independent release policy; preserve pending consumer and publication-lifecycle review."
+    },
+    {
+      "path": "framework/andalus-guardrails/pom.xml",
+      "artifactId": "andalus-guardrails",
+      "version": "1.0.0-SNAPSHOT",
+      "reason": "Existing standalone snapshot override. Preserve the coordinate pending consumer and publication-lifecycle review; do not normalize during parent-version cleanup."
+    },
+    {
+      "path": "framework/andalus-schema-core/pom.xml",
+      "artifactId": "andalus-schema-core",
+      "version": "1.0.0-SNAPSHOT",
+      "reason": "Existing standalone snapshot override. Preserve the coordinate pending consumer and publication-lifecycle review; do not normalize during parent-version cleanup."
+    }
+  ]
+}
