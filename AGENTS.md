@@ -31,6 +31,8 @@ This file applies to the entire Andalus Framework repository. Read `DEVELOPMENT_
 - Follow the Java version and Maven configuration declared by the repository; currently the parent POM targets Java 25.
 - Use `./mvnw` for builds.
 - Keep dependency versions centralized in parent dependency management.
+- Child modules inherit the Framework parent version by default. Any explicit child-project version must be listed in `docs/governance/maven-artifact-version-overrides.json`; review its consumers and publication lifecycle before changing or removing it.
+- Run `python3 scripts/verify-maven-artifact-version-overrides.py` when changing Maven project versions, parent coordinates, or module POMs.
 - Keep dependencies minimal and API modules especially lightweight.
 - Do not add infrastructure dependencies to a contract module merely to simplify one implementation.
 
