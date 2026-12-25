@@ -31,6 +31,8 @@ This file applies to the entire Andalus Framework repository. Read `DEVELOPMENT_
 - Follow the Java version and Maven configuration declared by the repository; currently the parent POM targets Java 25.
 - Use `./mvnw` for builds.
 - Keep dependency versions centralized in parent dependency management.
+- Child modules inherit the Framework parent version by default. Any explicit child-project version must be listed in `docs/governance/maven-artifact-version-overrides.json`; review its consumers and publication lifecycle before changing or removing it.
+- Run `python3 scripts/verify-maven-artifact-version-overrides.py` when changing Maven project versions, parent coordinates, or module POMs.
 - Keep dependencies minimal and API modules especially lightweight.
 - Do not add infrastructure dependencies to a contract module merely to simplify one implementation.
 
@@ -208,7 +210,7 @@ The active foundation workstream is coordinated across `andalus-ai/andalus-frame
 - Reuse existing contracts and lifecycle/registry abstractions; do not create parallel plugin, capability, checkpoint, execution-context or cancellation APIs merely to bypass an unfinished dependency change.
 ## Quarkus platform compatibility
 
-- The optional Quarkus integration modules currently align to Quarkus 4.0.1 through the repository root `quarkus.platform.version` property.
+- The optional Quarkus integration modules currently align to Quarkus 4.0.2 through the repository root `quarkus.platform.version` property.
 - This version alignment does not make Quarkus a Framework-wide runtime requirement. Keep foundational contracts and portable modules free of Quarkus/CDI dependencies; only explicitly named integration/adapter modules may use them.
 - Keep Quarkus BOM and any Quarkus Maven plugin versions aligned. Prefer BOM-managed extension versions and do not independently pin platform components to bypass migration failures.
 - For major upgrades, follow `docs/architecture/QUARKUS4_MIGRATION.md`. Validate each Quarkus adapter and its tests separately from the plain-Java modules.
